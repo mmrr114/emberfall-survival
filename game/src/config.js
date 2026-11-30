@@ -1,0 +1,37 @@
+// EMBERFALL: Last Light of the Hollow — shared tuning constants.
+export const VIEW_W = 960;
+export const VIEW_H = 540;
+export const WORLD_W = 2400;
+export const WORLD_H = 1600;
+
+export const DAY_LENGTH = 150; // seconds per full day/night cycle
+export const PLAYER_SPEED = 138;
+export const SPRINT_SPEED = 218;
+export const PLAYER_RADIUS = 12;
+export const INTERACT_RANGE = 54;
+export const BUILD_RANGE = 235;
+
+export const COSTS = {
+  campfire: { wood: 5, stone: 3 },
+  shelter: { wood: 12, stone: 6 },
+};
+
+// Light radii: shades fear all of these; the shelter's is a hard wall to them.
+export const LIGHT = { lantern: 80, campfire: 158, shelter: 198 };
+export const COOK_RANGE = 68;
+
+export const FOOD = {
+  berry: { hunger: 20, health: 0 },
+  roast: { hunger: 42, health: 7 },
+};
+
+export const HUNGER_DRAIN = { base: 0.42, sprint: 0.95, nightMul: 1.5 };
+export const STARVE_DPS = 2.5;
+export const SHADE_TOUCH_DAMAGE = 9;
+export const SHELTER_HEAL = 3.5; // health per second, at night, inside a shelter's light
+
+export const TITLE = 'EMBERFALL';
+export const SUBTITLE = 'Last Light of the Hollow';
+export const STORY =
+  'The Hollow went dark a hundred years ago. You are its last lantern-keeper: ' +
+  'gather by day, build by dusk, and keep your light alive — the Shades are hungry.';

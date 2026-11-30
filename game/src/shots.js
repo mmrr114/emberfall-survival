@@ -1,0 +1,68 @@
+// Deterministic screenshot staging for ?shot=start|play|end&seed=N.
+// Each function arranges a complete scene by hand; main.js then freezes the
+// state (no update loop), so the render is identical on every load.
+import { inPond, dist } from './world.js';
+
+function placeNear(S, kind, dx, dy) {
+  const p = S.player;
+  const spots = [[dx, dy], [-dx, dy], [dx, -dy], [-dx, -dy], [dx * 1.5, 0], [-dx * 1.5, 0], [0, dy * 1.6], [0, -dy * 1.6]];
+  for (const [ox, oy] of spots) {
+    const x = p.x + ox, y = p.y + oy;
+    if (!inPond(S.world, x, y, 30)) {
+      S.structures.push({ kind, x, y, r: kind === 'campfire' ? 16 : 30 });
+      return;
+    }
+  }
+}
+
+export function stageStart(S) {
+  S.mode = 'title';
+  S.tod = 0.30; // late morning light behind the title
+  S.time = 4.2;
+}
+
+export function stagePlay(S) {
+  S.mode = 'play';
+  S.day = 2;
+  S.tod = 0.415; // day 2, late afternoon, sun going amber
+  S.time = 26.5;
+  // Stand the keeper beside the nearest pine, mid-gather.
+  let tree = null, best = Infinity;
+  for (const t of S.world.trees) {
+    const d = dist(S.player.x, S.player.y, t.x, t.y);
+    if (d < best) { best = d; tree = t; }
+  }
+  if (tree) {
+    S.player.x = tree.x - 34;
+    S.player.y = tree.y + 10;
+    S.player.dir = 1;
+    tree.hp = 2; // one chop already landed
+    tree.hitT = 0.4;
+    S.target = tree;
+  }
+  S.player.hp = 86;
+  S.player.hunger = 64;
+  S.inv.wood = 7; S.inv.stone = 4; S.inv.berries = 3; S.inv.roast = 1;
+  S.stats.wood = 9; S.stats.stone = 4; S.stats.berries = 5; S.stats.roast = 1; S.stats.built = 2;
+  S.stats.time = 150 + 96;
+  placeNear(S, 'campfire', 96, 46);
+  placeNear(S, 'shelter', -128, -36);
+  S.floaters.push({ x: S.player.x + 16, y: S.player.y - 34, text: '+1 Wood', color: '#ffe9a8', life: 1 });
+}
+
+export function stageEnd(S) {
+  S.mode = 'over';
+  S.day = 4;
+  S.tod = 0.68; // deep night of the fourth day
+  S.time = 41.0;
+  S.player.hp = 0;
+  S.player.hunger = 12;
+  placeNear(S, 'campfire', 70, 30);
+  placeNear(S, 'shelter', -110, -20);
+  // Two shades linger at the edge of the firelight.
+  S.shades.push(
+    { x: S.player.x + 215, y: S.player.y - 60, hp: 40, maxHp: 40, speed: 100, dir: -1, fade: 1, phase: 1.3, lunging: 0, lungeCd: 3 },
+    { x: S.player.x - 235, y: S.player.y + 80, hp: 40, maxHp: 40, speed: 100, dir: 1, fade: 1, phase: 4.1, lunging: 0, lungeCd: 3 },
+  );
+  S.overStats = { days: 3, time: 3 * 150 + 84, wood: 47, stone: 22, berries: 19, roast: 8, built: 3 };
+}
