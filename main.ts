@@ -14,6 +14,7 @@
 
 import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { closeSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
@@ -21,6 +22,15 @@ import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTE
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+
+// EMBERFALL's own preflight runs before anything else: a game with a module missing or its page
+// unwired is refused here, before a single file is copied or a dossier is written for it.
+const preflight = emberfallPreflight(join(here, 'game'));
+if (preflight.problems.length > 0) {
+  for (const problem of preflight.problems) console.error(problem);
+  process.exit(1);
+}
+console.log(`emberfall preflight: game whole: ${preflight.files} files found, ${preflight.bytes.toLocaleString('en-US')} bytes of game code`);
 
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
@@ -49,6 +59,50 @@ try {
   // grader keeps a run's output from you, so a local run (above) is where you read this before you submit.
   console.error(refusalReport(out, 'game', caps, err));
   process.exitCode = 1;
+}
+
+// ---- EMBERFALL preflight: this game's own self-check, written for this entry ----
+
+/**
+ * Checks the EMBERFALL game beside this file is whole before it is handed in. game/index.html must be
+ * there and must wire the game up: the canvas element the renderer draws on (id "game") and the module
+ * script that boots the game (src/main.js). Every ES module under game/src/ must be on disk. Returns the
+ * problems found (empty when the game is whole) with the count and total size of the files checked, so
+ * the caller can print a one-line summary or refuse the run before any dossier work happens.
+ */
+function emberfallPreflight(gameDir: string): { problems: string[]; files: number; bytes: number } {
+  const problems: string[] = [];
+  let files = 0;
+  let bytes = 0;
+  const take = (path: string, shown: string): void => {
+    try {
+      bytes += statSync(path).size;
+      files++;
+    } catch {
+      problems.push(`emberfall preflight: ${shown} is missing or cannot be read`);
+    }
+  };
+
+  const indexPath = join(gameDir, 'index.html');
+  take(indexPath, 'game/index.html');
+  let html = '';
+  try {
+    html = readFileSync(indexPath, 'utf8');
+  } catch {
+    // take() above already recorded the missing page; the wiring checks below would only repeat it.
+  }
+  if (html !== '') {
+    if (!/<canvas[^>]*\bid="game"/.test(html)) problems.push('emberfall preflight: game/index.html has no <canvas id="game"> element for the renderer to draw on');
+    if (!/<script[^>]*\btype="module"[^>]*\bsrc="src\/main\.js"/.test(html)) problems.push('emberfall preflight: game/index.html does not load src/main.js as a module script, so the game would never boot');
+  }
+
+  // The modules EMBERFALL ships, named one by one: the preflight's whole point is that one of them
+  // can be absent, which a bare directory listing could never notice (it would just list fewer).
+  const srcDir = join(gameDir, 'src');
+  const expectedModules = ['config.js', 'input.js', 'main.js', 'random.js', 'render.js', 'shots.js', 'world.js'];
+  for (const name of expectedModules) take(join(srcDir, name), `game/src/${name}`);
+
+  return { problems, files, bytes };
 }
 
 // ---- dossier refusals: this block is the same in every make.fun game and app kit's main.ts ----
