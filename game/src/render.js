@@ -2,7 +2,7 @@
 // beyond the system stack. The world is painted in daylight colours, then a
 // warm dawn/dusk wash and a darkness pass (with light holes punched for the
 // lantern, campfires and shelters) give the day/night cycle its mood.
-import { VIEW_W, VIEW_H, WORLD_W, WORLD_H, LIGHT, COSTS, TITLE, SUBTITLE, STORY } from './config.js';
+import { VIEW_W, VIEW_H, WORLD_W, WORLD_H, LIGHT, COSTS, TITLE, SUBTITLE, STORY, OBJECTIVE } from './config.js';
 
 let lightCanvas = null;
 function getLightCanvas() {
@@ -65,6 +65,10 @@ export function draw(ctx, S) {
   for (const r of S.world.rocks) if (inView(r.x, r.y)) drawables.push({ y: r.y, f: () => drawRock(ctx, S, r, cam) });
   for (const b of S.world.bushes) if (inView(b.x, b.y)) drawables.push({ y: b.y, f: () => drawBush(ctx, S, b, cam) });
   for (const st of S.structures) if (inView(st.x, st.y)) drawables.push({ y: st.y + 4, f: () => drawStructure(ctx, S, st, cam) });
+  if (S.world.beacon && inView(S.world.beacon.x, S.world.beacon.y)) {
+    drawables.push({ y: S.world.beacon.y + 6, f: () => drawBeacon(ctx, S, cam) });
+  }
+  for (const sh of S.world.shards) if (!sh.taken && inView(sh.x, sh.y)) drawables.push({ y: sh.y, f: () => drawShard(ctx, S, sh, cam) });
   for (const sh of S.shades) if (inView(sh.x, sh.y)) drawables.push({ y: sh.y, f: () => drawShade(ctx, S, sh, cam) });
   if (S.mode !== 'over') drawables.push({ y: S.player.y, f: () => drawPlayer(ctx, S, cam) });
   drawables.sort((a, b) => a.y - b.y);
@@ -83,13 +87,19 @@ export function draw(ctx, S) {
   drawFireflies(ctx, S, cam);
   drawVignette(ctx);
   if (S.hurtFlash > 0.01) {
-    ctx.fillStyle = `rgba(190,30,20,${(S.hurtFlash * 0.32).toFixed(3)})`;
+    // damage closes in from the edges of sight, never the middle
+    const hg = ctx.createRadialGradient(VIEW_W / 2, VIEW_H / 2, VIEW_H * 0.34, VIEW_W / 2, VIEW_H / 2, VIEW_H * 0.78);
+    hg.addColorStop(0, 'rgba(190,30,20,0)');
+    hg.addColorStop(0.72, `rgba(190,30,20,${(S.hurtFlash * 0.18).toFixed(3)})`);
+    hg.addColorStop(1, `rgba(170,18,12,${(S.hurtFlash * 0.55).toFixed(3)})`);
+    ctx.fillStyle = hg;
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
   }
 
   // ---- screens & HUD ----
   if (S.mode === 'title') { drawHUD(ctx, S); drawTitle(ctx, S); }
   else if (S.mode === 'over') { drawGameOver(ctx, S); }
+  else if (S.mode === 'won') { drawVictory(ctx, S); }
   else {
     drawHUD(ctx, S);
     if (S.mode === 'pause') drawPause(ctx, S);
@@ -218,8 +228,117 @@ function drawBush(ctx, S, b, cam) {
   }
 }
 
+// The beacon: a squat stone pillar by the spawn clearing, ringed with loose
+// stones, its socket dark until the keeper carries all three shards home.
+function drawBeacon(ctx, S, cam) {
+  const b = S.world.beacon;
+  const x = b.x - cam.x, y = b.y - cam.y;
+  const lit = S.shards >= 3 || S.mode === 'won';
+  shadow(ctx, x, y + 6, 32, 8);
+  ctx.fillStyle = '#6f757c'; // the ring of offering stones
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2;
+    ctx.beginPath(); ctx.arc(x + Math.cos(a) * 31, y + 4 + Math.sin(a) * 11, 3.1, 0, Math.PI * 2); ctx.fill();
+  }
+  // stacked, tapering stones
+  ctx.fillStyle = '#7d838a';
+  ctx.beginPath();
+  ctx.moveTo(x - 18, y + 5); ctx.lineTo(x + 18, y + 5); ctx.lineTo(x + 12, y - 26); ctx.lineTo(x - 12, y - 26);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#8d9299';
+  ctx.beginPath();
+  ctx.moveTo(x - 12, y - 26); ctx.lineTo(x + 12, y - 26); ctx.lineTo(x + 8, y - 44); ctx.lineTo(x - 8, y - 44);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(40,42,48,0.5)'; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.moveTo(x - 14, y - 12); ctx.lineTo(x + 14, y - 12); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x - 11, y - 34); ctx.lineTo(x + 11, y - 34); ctx.stroke();
+  // three shard sockets down the face, filled as the shards come home
+  for (let i = 0; i < 3; i++) {
+    const sy = y - 8 - i * 11;
+    ctx.fillStyle = i < S.shards ? '#ffb347' : 'rgba(24,26,32,0.75)';
+    ctx.save();
+    ctx.translate(x, sy); ctx.rotate(Math.PI / 4);
+    ctx.fillRect(-3, -3, 6, 6);
+    ctx.restore();
+  }
+  // the crown socket, and the flame it holds once the Hollow is relit
+  if (lit) {
+    const glow = ctx.createRadialGradient(x, y - 56, 2, x, y - 56, 44);
+    glow.addColorStop(0, `rgba(255,205,100,${0.5 + Math.sin(S.time * 5) * 0.1})`);
+    glow.addColorStop(1, 'rgba(255,205,100,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath(); ctx.arc(x, y - 56, 44, 0, Math.PI * 2); ctx.fill();
+    const fl = 1 + Math.sin(S.time * 11 + 2) * 0.13;
+    ctx.fillStyle = '#e86a17';
+    ctx.beginPath();
+    ctx.moveTo(x - 6, y - 48); ctx.quadraticCurveTo(x, y - 66 * fl, x + 6, y - 48);
+    ctx.quadraticCurveTo(x, y - 44, x - 6, y - 48); ctx.fill();
+    ctx.fillStyle = '#ffe9a8';
+    ctx.beginPath(); ctx.arc(x, y - 49, 2.4, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.save();
+  ctx.translate(x, y - 52); ctx.rotate(Math.PI / 4);
+  ctx.fillStyle = lit ? '#ffd23d' : '#3a3f45';
+  ctx.fillRect(-5, -5, 10, 10);
+  ctx.strokeStyle = '#22242a'; ctx.lineWidth = 1.4; ctx.strokeRect(-5, -5, 10, 10);
+  ctx.restore();
+}
+
+// An Ember Shard: a fist-sized crystal of caught fire, bobbing over the
+// grass where the Hollow dropped it, patient as a coal.
+function drawShard(ctx, S, sh, cam) {
+  const bob = Math.sin(S.time * 2 + sh.phase) * 3;
+  const x = sh.x - cam.x, y = sh.y - cam.y + bob;
+  shadow(ctx, x, y + 12 - bob, 10, 3.4);
+  const glow = ctx.createRadialGradient(x, y, 2, x, y, 27);
+  glow.addColorStop(0, 'rgba(255,178,64,0.42)');
+  glow.addColorStop(1, 'rgba(255,178,64,0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath(); ctx.arc(x, y, 27, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#ffb347';
+  ctx.beginPath();
+  ctx.moveTo(x, y - 12); ctx.lineTo(x + 7.5, y); ctx.lineTo(x, y + 12); ctx.lineTo(x - 7.5, y);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#ffd98a';
+  ctx.beginPath();
+  ctx.moveTo(x, y - 12); ctx.lineTo(x + 7.5, y); ctx.lineTo(x, y); ctx.lineTo(x - 7.5, y);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#fff3c4';
+  ctx.beginPath();
+  ctx.moveTo(x, y - 6); ctx.lineTo(x + 3.4, y); ctx.lineTo(x, y + 6); ctx.lineTo(x - 3.4, y);
+  ctx.closePath(); ctx.fill();
+  for (let i = 0; i < 2; i++) { // slow twinkles, hashed so frozen scenes hold still
+    const tw = hash(sh.phase * 91 + i * 37 + Math.floor(S.time * 1.5));
+    if (tw > 0.55) {
+      const sx = x + (hash(i * 13 + sh.phase) - 0.5) * 26, sy = y - 8 + (hash(i * 29 + sh.phase) - 0.5) * 16;
+      ctx.fillStyle = `rgba(255,240,196,${(tw - 0.4).toFixed(3)})`;
+      ctx.beginPath(); ctx.arc(sx, sy, 1.6, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+}
+
 function drawStructure(ctx, S, st, cam) {
   const x = st.x - cam.x, y = st.y - cam.y;
+  if (st.kind === 'torch') {
+    // a planted torch: a wrapped pole, a modest flame, a permanent small light
+    shadow(ctx, x, y + 3, 8, 3);
+    ctx.strokeStyle = '#5d4028'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x, y + 4); ctx.lineTo(x, y - 20); ctx.stroke();
+    ctx.strokeStyle = '#3f2c1a'; ctx.lineWidth = 4.6;
+    ctx.beginPath(); ctx.moveTo(x, y - 20); ctx.lineTo(x, y - 14); ctx.stroke();
+    const fl = 1 + Math.sin(S.time * 12 + st.x * 1.7) * 0.15 + Math.sin(S.time * 27) * 0.06;
+    ctx.fillStyle = '#e86a17';
+    ctx.beginPath();
+    ctx.moveTo(x - 4.6, y - 19); ctx.quadraticCurveTo(x, y - 33 * fl, x + 4.6, y - 19);
+    ctx.quadraticCurveTo(x, y - 16, x - 4.6, y - 19); ctx.fill();
+    ctx.fillStyle = '#f7b731';
+    ctx.beginPath();
+    ctx.moveTo(x - 2.4, y - 19); ctx.quadraticCurveTo(x, y - 27 * fl, x + 2.4, y - 19);
+    ctx.quadraticCurveTo(x, y - 17, x - 2.4, y - 19); ctx.fill();
+    ctx.fillStyle = '#ffe9a8';
+    ctx.beginPath(); ctx.arc(x, y - 19, 1.4, 0, Math.PI * 2); ctx.fill();
+    return;
+  }
   if (st.kind === 'campfire') {
     shadow(ctx, x, y + 4, 20, 6);
     ctx.fillStyle = '#7c8288';
@@ -421,18 +540,20 @@ function drawGhost(ctx, S, cam) {
   ctx.strokeStyle = ok ? '#7dd87d' : '#e05656';
   ctx.fillStyle = ok ? 'rgba(125,216,125,0.10)' : 'rgba(224,86,86,0.10)';
   ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.arc(x, y, g.kind === 'campfire' ? LIGHT.campfire : LIGHT.shelter, 0, Math.PI * 2);
+  const ghostR = g.kind === 'campfire' ? LIGHT.campfire : g.kind === 'torch' ? LIGHT.torch : LIGHT.shelter;
+  ctx.beginPath(); ctx.arc(x, y, ghostR, 0, Math.PI * 2);
   ctx.fill(); ctx.stroke();
   drawStructure(ctx, S, { kind: g.kind, x: g.x, y: g.y }, cam);
   ctx.restore();
   ctx.font = 'bold 13px system-ui, sans-serif';
   ctx.textAlign = 'center';
   const cost = COSTS[g.kind];
+  const costText = cost.stone > 0 ? `${cost.wood} wood, ${cost.stone} stone` : `${cost.wood} wood`;
   const label = g.affordable
-    ? (g.valid ? `Place ${g.kind} — ${cost.wood} wood, ${cost.stone} stone` : 'Too close to something, or in the pond')
-    : `Need ${cost.wood} wood, ${cost.stone} stone`;
+    ? (g.valid ? `Place ${g.kind} — ${costText}` : 'Too close to something, or in the pond')
+    : `Need ${costText}`;
   ctx.fillStyle = ok ? '#dff5d8' : '#f3c1c1';
-  ctx.fillText(label, x, y - (g.kind === 'campfire' ? 30 : 52));
+  ctx.fillText(label, x, y - (g.kind === 'campfire' ? 30 : g.kind === 'torch' ? 40 : 52));
   ctx.textAlign = 'left';
 }
 
@@ -442,6 +563,8 @@ function lightList(S) {
     if (st.kind === 'campfire') {
       const fl = 1 + Math.sin(S.time * 11 + st.x) * 0.05;
       out.push({ x: st.x, y: st.y - 6, r: LIGHT.campfire * fl, s: 1, warm: [255, 160, 60] });
+    } else if (st.kind === 'torch') {
+      out.push({ x: st.x, y: st.y - 16, r: LIGHT.torch, s: 0.92, warm: [255, 190, 90] });
     } else {
       out.push({ x: st.x, y: st.y - 6, r: LIGHT.shelter, s: 0.78, warm: [255, 214, 130] });
     }
@@ -529,10 +652,31 @@ function drawMinimap(ctx, S) {
     if (st.kind === 'campfire') {
       ctx.fillStyle = '#f7a83d';
       ctx.beginPath(); ctx.arc(x, y, 2.4, 0, Math.PI * 2); ctx.fill();
+    } else if (st.kind === 'torch') {
+      ctx.fillStyle = '#ffb35c';
+      ctx.beginPath(); ctx.arc(x, y, 1.7, 0, Math.PI * 2); ctx.fill();
     } else {
       ctx.fillStyle = '#d8b25c';
       ctx.fillRect(x - 3, y - 3, 6, 6);
     }
+  }
+  // the beacon, a pale diamond by the spawn clearing
+  if (S.world.beacon) {
+    const bx = MX + S.world.beacon.x * sx, by = MY + S.world.beacon.y * sy;
+    ctx.save();
+    ctx.translate(bx, by); ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = S.shards >= 3 ? '#ffd23d' : '#e8e2d0';
+    ctx.fillRect(-2.8, -2.8, 5.6, 5.6);
+    ctx.restore();
+  }
+  // uncollected shards burn bright enough to steer by
+  for (const sh of S.world.shards) {
+    if (sh.taken) continue;
+    const x = MX + sh.x * sx, y = MY + sh.y * sy;
+    ctx.fillStyle = '#10131a';
+    ctx.beginPath(); ctx.arc(x, y, 3.2, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffd23d';
+    ctx.beginPath(); ctx.arc(x, y, 2.2, 0, Math.PI * 2); ctx.fill();
   }
   const px = MX + S.player.x * sx, py = MY + S.player.y * sy;
   ctx.fillStyle = '#10131a';
@@ -547,6 +691,7 @@ function hintFor(S) {
   const p = S.player;
   if (p.hunger <= 0) return 'Starving — eat berries (F), or cook at a campfire';
   if (p.hunger < 25 && (S.inv.roast > 0 || S.inv.berries > 0)) return 'Eat something soon (F)';
+  if (S.shards >= 3) return 'Return to the beacon — relight the Hollow!';
   const tod = S.tod;
   if (tod > 0.53 && tod < 0.985) {
     return S.inShelter ? 'Safe in the shelter’s light — rest and heal' : 'The Shades fear light — stay in the glow';
@@ -557,7 +702,11 @@ function hintFor(S) {
     && !S.structures.some((st) => st.kind === 'campfire')) {
     return 'Press B to build a campfire';
   }
-  if (tod < 0.44) return 'Gather wood and stone before dark';
+  if (tod < 0.44) {
+    return S.shards === 0
+      ? 'Find the Ember Shards — follow the minimap'
+      : `Ember Shards ${S.shards}/3 — the minimap shows the rest`;
+  }
   return null;
 }
 
@@ -587,6 +736,19 @@ function drawHUD(ctx, S) {
   ctx.fillStyle = '#f5f0dc';
   ctx.font = 'bold 16px system-ui, sans-serif';
   ctx.fillText(`Day ${S.day}`, VIEW_W - 184, 34);
+  // shard tally, riding the day line: a small amber diamond and the count
+  ctx.font = 'bold 12px system-ui, sans-serif';
+  const shardText = `Shards ${S.shards}/3`;
+  const shardW = ctx.measureText(shardText).width;
+  ctx.fillStyle = S.shards >= 3 ? '#ffd23d' : 'rgba(255,211,106,0.85)';
+  ctx.textAlign = 'right';
+  ctx.fillText(shardText, VIEW_W - 56, 34);
+  ctx.textAlign = 'left';
+  ctx.save();
+  ctx.translate(VIEW_W - 62 - shardW, 30); ctx.rotate(Math.PI / 4);
+  ctx.fillStyle = S.shards > 0 ? '#ffb347' : 'rgba(255,179,71,0.4)';
+  ctx.fillRect(-3.4, -3.4, 6.8, 6.8);
+  ctx.restore();
   ctx.font = '13px system-ui, sans-serif';
   ctx.fillStyle = 'rgba(245,240,220,0.85)';
   ctx.fillText(`${clockText(S.tod)} · ${phaseName(S.tod)}`, VIEW_W - 184, 56);
@@ -679,9 +841,10 @@ function drawHUD(ctx, S) {
       'BUILD — click to place, right where the ghost stands',
       `1  Campfire   5 wood · 3 stone   ${S.buildMode === 'campfire' ? '◀' : ''}`,
       `2  Lean-to shelter   12 wood · 6 stone   ${S.buildMode === 'shelter' ? '◀' : ''}`,
+      `3  Torch   4 wood   ${S.buildMode === 'torch' ? '◀' : ''}`,
       'B or Esc — put the tools away',
     ];
-    rr(ctx, VIEW_W / 2 - 218, 84, 436, 92, 10);
+    rr(ctx, VIEW_W / 2 - 218, 84, 436, 114, 10);
     ctx.fillStyle = 'rgba(6,8,12,0.72)'; ctx.fill();
     ctx.strokeStyle = 'rgba(255,233,168,0.35)'; ctx.lineWidth = 1; ctx.stroke();
     ctx.fillStyle = '#ffe9a8';
@@ -691,9 +854,10 @@ function drawHUD(ctx, S) {
     ctx.fillStyle = '#f5f0dc';
     ctx.fillText(lines[1], VIEW_W / 2 - 200, 128);
     ctx.fillText(lines[2], VIEW_W / 2 - 200, 148);
+    ctx.fillText(lines[3], VIEW_W / 2 - 200, 168);
     ctx.fillStyle = 'rgba(245,240,220,0.6)';
     ctx.font = '11.5px system-ui, sans-serif';
-    ctx.fillText(lines[3], VIEW_W / 2 - 200, 166);
+    ctx.fillText(lines[4], VIEW_W / 2 - 200, 188);
   }
 
   // centre announcements
@@ -756,15 +920,19 @@ function drawTitle(ctx, S) {
   ctx.font = '14.5px system-ui, sans-serif';
   wrapText(ctx, STORY, VIEW_W / 2, 262, 520, 21);
 
+  ctx.fillStyle = '#ffd98a';
+  ctx.font = 'bold 14.5px system-ui, sans-serif';
+  ctx.fillText(OBJECTIVE, VIEW_W / 2, 330);
+
   ctx.font = '13.5px system-ui, sans-serif';
   ctx.fillStyle = 'rgba(245,240,220,0.8)';
   const controls = [
     'WASD / arrows — walk      Shift — sprint',
     'E — gather (or click a resource)      F — eat, or cook at a campfire',
-    'B — build: 1 campfire, 2 shelter, click to place',
+    'B — build: 1 campfire, 2 shelter, 3 torch, click to place',
     'P / Esc — pause      M — sound on/off      R — restart after the end',
   ];
-  controls.forEach((c, i) => ctx.fillText(c, VIEW_W / 2, 356 + i * 21));
+  controls.forEach((c, i) => ctx.fillText(c, VIEW_W / 2, 362 + i * 21));
 
   const pulse = 0.65 + Math.sin(S.time * 3.2) * 0.35;
   ctx.globalAlpha = pulse;
@@ -814,6 +982,68 @@ function drawGameOver(ctx, S) {
   ctx.font = 'bold 16px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.fillText('Press R to light it again', VIEW_W / 2, 452);
+  ctx.globalAlpha = 1;
+  ctx.textAlign = 'left';
+}
+
+function drawVictory(ctx, S) {
+  const o = S.wonStats || { days: 1, time: 0, wood: 0, stone: 0, berries: 0, roast: 0, built: 0 };
+  const g = ctx.createLinearGradient(0, 0, 0, VIEW_H);
+  g.addColorStop(0, 'rgba(24,16,4,0.72)');
+  g.addColorStop(1, 'rgba(10,6,2,0.88)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  // the beacon flame, crowning the screen as it crowns the pillar
+  const lx = VIEW_W / 2, ly = 74;
+  const glow = ctx.createRadialGradient(lx, ly, 2, lx, ly, 84);
+  glow.addColorStop(0, 'rgba(255,205,110,0.55)');
+  glow.addColorStop(1, 'rgba(255,205,110,0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath(); ctx.arc(lx, ly, 84, 0, Math.PI * 2); ctx.fill();
+  const fl = 1 + Math.sin(S.time * 11) * 0.12;
+  ctx.fillStyle = '#e86a17';
+  ctx.beginPath();
+  ctx.moveTo(lx - 9, ly + 8); ctx.quadraticCurveTo(lx, ly - 22 * fl, lx + 9, ly + 8);
+  ctx.quadraticCurveTo(lx, ly + 13, lx - 9, ly + 8); ctx.fill();
+  ctx.fillStyle = '#ffe9a8';
+  ctx.beginPath(); ctx.arc(lx, ly + 6, 3, 0, Math.PI * 2); ctx.fill();
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#ffd23d';
+  ctx.font = 'bold 44px Georgia, serif';
+  ctx.fillText('THE HOLLOW RELIT', VIEW_W / 2, 138);
+  ctx.fillStyle = 'rgba(245,240,220,0.85)';
+  ctx.font = 'italic 16px Georgia, serif';
+  ctx.fillText('Three shards, one flame — the Hollow burns bright again, keeper.', VIEW_W / 2, 168);
+  const mm = Math.floor(o.time / 60), ss = Math.floor(o.time % 60);
+  const rows = [
+    ['Days taken', String(o.days)],
+    ['Time in the Hollow', `${mm}:${String(ss).padStart(2, '0')}`],
+    ['Ember Shards', '3 / 3'],
+    ['Wood chopped', String(o.wood)],
+    ['Stone mined', String(o.stone)],
+    ['Berries picked', String(o.berries)],
+    ['Berries roasted', String(o.roast)],
+    ['Structures built', String(o.built)],
+  ];
+  ctx.font = '16px system-ui, sans-serif';
+  rows.forEach(([k, v], i) => {
+    const y = 218 + i * 26;
+    ctx.fillStyle = 'rgba(245,240,220,0.65)';
+    ctx.textAlign = 'right';
+    ctx.fillText(k, VIEW_W / 2 - 14, y);
+    ctx.fillStyle = '#ffe9a8';
+    ctx.font = 'bold 16px system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(v, VIEW_W / 2 + 14, y);
+    ctx.font = '16px system-ui, sans-serif';
+  });
+  const pulse = 0.65 + Math.sin(S.time * 3.2) * 0.35;
+  ctx.globalAlpha = pulse;
+  ctx.fillStyle = '#ffe9a8';
+  ctx.font = 'bold 16px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('Press R to keep another Hollow', VIEW_W / 2, 452);
   ctx.globalAlpha = 1;
   ctx.textAlign = 'left';
 }

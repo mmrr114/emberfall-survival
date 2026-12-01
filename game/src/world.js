@@ -18,6 +18,7 @@ export function generateWorld(seed) {
     w: WORLD_W, h: WORLD_H,
     pond: { x: 0, y: 0, rx: 200, ry: 128 },
     trees: [], rocks: [], bushes: [], grass: [], flowers: [],
+    beacon: null, shards: [],
   };
   const cx = WORLD_W / 2, cy = WORLD_H / 2;
 
@@ -61,6 +62,48 @@ export function generateWorld(seed) {
   world.flowers = place(130, 30, 4, (x, y) => ({
     x, y, c: rng.pick(['#e8e3f2', '#f2d06b', '#e58bb1', '#f5f0dc']), s: rng.range(0.8, 1.25),
   }));
+
+  // The beacon stands a short walk north-east of the spawn clearing: the
+  // landmark every run begins beside — and, with all three shards, ends at.
+  world.beacon = {
+    x: cx + 66 + rng.range(-14, 14), y: cy - 74 + rng.range(-14, 14), r: 22,
+  };
+  // Nothing grows through the beacon's stones.
+  const nearBeacon = (e) => dist(e.x, e.y, world.beacon.x, world.beacon.y) < 52;
+  world.trees = world.trees.filter((t) => !nearBeacon(t));
+  world.rocks = world.rocks.filter((r) => !nearBeacon(r));
+  world.bushes = world.bushes.filter((b) => !nearBeacon(b));
+
+  // Exactly three Ember Shards hide far from spawn, one in each of three
+  // different quadrants, so no single walk finds two. Never in the pond,
+  // never so close to the rim that the keeper cannot stand beside them.
+  const quads = [
+    [0.10, 0.34, 0.08, 0.30], [0.66, 0.90, 0.08, 0.30],
+    [0.10, 0.34, 0.68, 0.90], [0.66, 0.90, 0.68, 0.90],
+  ];
+  for (let i = quads.length - 1; i > 0; i--) { // seeded shuffle
+    const j = Math.floor(rng.next() * (i + 1));
+    [quads[i], quads[j]] = [quads[j], quads[i]];
+  }
+  world.shards = [];
+  for (const [qx0, qx1, qy0, qy1] of quads.slice(0, 3)) {
+    let spot = null;
+    for (let t = 0; t < 48 && !spot; t++) {
+      const x = rng.range(qx0 * WORLD_W, qx1 * WORLD_W);
+      const y = rng.range(qy0 * WORLD_H, qy1 * WORLD_H);
+      if (inPond(world, x, y, 30) || dist(x, y, cx, cy) < 520) continue;
+      spot = { x, y };
+    }
+    if (!spot) { // grid-scan fallback: the shard must exist, dry and far away
+      outer: for (let gx = qx0; gx <= qx1; gx += 0.02) {
+        for (let gy = qy0; gy <= qy1; gy += 0.02) {
+          const x = gx * WORLD_W, y = gy * WORLD_H;
+          if (!inPond(world, x, y, 30) && dist(x, y, cx, cy) >= 520) { spot = { x, y }; break outer; }
+        }
+      }
+    }
+    if (spot) world.shards.push({ ...spot, taken: false, phase: rng.range(0, Math.PI * 2) });
+  }
   return world;
 }
 

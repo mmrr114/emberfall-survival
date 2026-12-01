@@ -14,10 +14,11 @@ export const BUILD_RANGE = 235;
 export const COSTS = {
   campfire: { wood: 5, stone: 3 },
   shelter: { wood: 12, stone: 6 },
+  torch: { wood: 4, stone: 0 },
 };
 
 // Light radii: shades fear all of these; the shelter's is a hard wall to them.
-export const LIGHT = { lantern: 80, campfire: 158, shelter: 198 };
+export const LIGHT = { lantern: 80, campfire: 158, shelter: 198, torch: 95 };
 export const COOK_RANGE = 68;
 
 export const FOOD = {
@@ -29,9 +30,11 @@ export const HUNGER_DRAIN = { base: 0.42, sprint: 0.95, nightMul: 1.5 };
 export const STARVE_DPS = 2.5;
 export const SHADE_TOUCH_DAMAGE = 9;
 export const SHELTER_HEAL = 3.5; // health per second, at night, inside a shelter's light
+export const WARMTH_HEAL = 2; // health per second in campfire/shelter light, while not starving
 
 export const TITLE = 'EMBERFALL';
 export const SUBTITLE = 'Last Light of the Hollow';
 export const STORY =
   'The Hollow went dark a hundred years ago. You are its last lantern-keeper: ' +
   'gather by day, build by dusk, and keep your light alive — the Shades are hungry.';
+export const OBJECTIVE = 'Relight the Hollow: gather, build, and recover the 3 Ember Shards.';

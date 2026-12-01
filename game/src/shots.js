@@ -9,7 +9,7 @@ function placeNear(S, kind, dx, dy) {
   for (const [ox, oy] of spots) {
     const x = p.x + ox, y = p.y + oy;
     if (!inPond(S.world, x, y, 30)) {
-      S.structures.push({ kind, x, y, r: kind === 'campfire' ? 16 : 30 });
+      S.structures.push({ kind, x, y, r: kind === 'campfire' ? 16 : kind === 'torch' ? 10 : 30 });
       return;
     }
   }
@@ -43,10 +43,14 @@ export function stagePlay(S) {
   S.player.hp = 86;
   S.player.hunger = 64;
   S.inv.wood = 7; S.inv.stone = 4; S.inv.berries = 3; S.inv.roast = 1;
-  S.stats.wood = 9; S.stats.stone = 4; S.stats.berries = 5; S.stats.roast = 1; S.stats.built = 2;
+  S.stats.wood = 9; S.stats.stone = 4; S.stats.berries = 5; S.stats.roast = 1; S.stats.built = 3;
   S.stats.time = 150 + 96;
   placeNear(S, 'campfire', 96, 46);
   placeNear(S, 'shelter', -128, -36);
+  placeNear(S, 'torch', 58, 92);
+  // One shard already won on day 1; the other two still burn on the minimap.
+  S.shards = 1;
+  if (S.world.shards.length > 0) S.world.shards[0].taken = true;
   S.floaters.push({ x: S.player.x + 16, y: S.player.y - 34, text: '+1 Wood', color: '#ffe9a8', life: 1 });
 }
 

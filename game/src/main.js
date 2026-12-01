@@ -3,7 +3,7 @@
 import {
   VIEW_W, VIEW_H, WORLD_W, WORLD_H, DAY_LENGTH, PLAYER_SPEED, SPRINT_SPEED,
   INTERACT_RANGE, BUILD_RANGE, COSTS, LIGHT, COOK_RANGE, FOOD,
-  HUNGER_DRAIN, STARVE_DPS, SHADE_TOUCH_DAMAGE, SHELTER_HEAL,
+  HUNGER_DRAIN, STARVE_DPS, SHADE_TOUCH_DAMAGE, SHELTER_HEAL, WARMTH_HEAL,
 } from './config.js';
 import { RNG } from './random.js';
 import { createInput } from './input.js';
@@ -65,6 +65,8 @@ const SFX = {
   dawn() { [523, 659, 784].forEach((f, i) => this.tone(f, 0.24, { gain: 0.09, delay: i * 0.09 })); },
   dusk() { [392, 330, 262].forEach((f, i) => this.tone(f, 0.27, { gain: 0.09, delay: i * 0.1 })); },
   death() { [330, 262, 196, 131].forEach((f, i) => this.tone(f, 0.4, { type: 'triangle', gain: 0.13, delay: i * 0.16 })); },
+  shard() { [880, 1175, 1568].forEach((f, i) => this.tone(f, 0.22, { gain: 0.1, delay: i * 0.07 })); },
+  win() { [523, 659, 784, 1047, 1319].forEach((f, i) => this.tone(f, 0.34, { type: 'triangle', gain: 0.11, delay: i * 0.11 })); },
 };
 
 // ---------------- state ----------------
@@ -87,13 +89,14 @@ function newRun(seed) {
       hp: 100, hunger: 100, invuln: 0, actCd: 0,
     },
     inv: { wood: 0, stone: 0, berries: 0, roast: 0 },
+    shards: 0,
     structures: [], shades: [], particles: [], ambient: [], floaters: [],
     buildMode: null, ghost: null, target: null,
     nearFire: false, inShelter: false,
     cam: { x: WORLD_W / 2 - VIEW_W / 2, y: WORLD_H / 2 - VIEW_H / 2 },
     spawnTimer: 4, hurtFlash: 0, msg: null, msgT: 0,
     stats: { wood: 0, stone: 0, berries: 0, roast: 0, built: 0, time: 0 },
-    overStats: null,
+    overStats: null, wonStats: null,
   };
 }
 
@@ -198,7 +201,7 @@ function ghostAt(s, wx, wy) {
     && wx > 40 && wx < WORLD_W - 40 && wy > 40 && wy < WORLD_H - 40
     && !inPond(s.world, wx, wy, 22);
   if (valid) {
-    const solids = [...s.structures, ...s.world.trees, ...s.world.rocks];
+    const solids = [...s.structures, ...s.world.trees, ...s.world.rocks, s.world.beacon];
     for (const o of solids) {
       if (dist(wx, wy, o.x, o.y) < (o.r || 15) + 24) { valid = false; break; }
     }
@@ -212,10 +215,11 @@ function placeStructure(s) {
   const cost = COSTS[g.kind];
   s.inv.wood -= cost.wood;
   s.inv.stone -= cost.stone;
-  s.structures.push({ kind: g.kind, x: g.x, y: g.y, r: g.kind === 'campfire' ? 16 : 30 });
+  s.structures.push({ kind: g.kind, x: g.x, y: g.y, r: g.kind === 'campfire' ? 16 : g.kind === 'torch' ? 10 : 30 });
   s.stats.built++;
   burst(s, g.x, g.y, '#c9b18a', 12, 70);
-  addFloater(s, g.x, g.y - 44, g.kind === 'campfire' ? 'Campfire lit' : 'Shelter raised', '#ffe9a8');
+  const label = g.kind === 'campfire' ? 'Campfire lit' : g.kind === 'torch' ? 'Torch planted' : 'Shelter raised';
+  addFloater(s, g.x, g.y - 44, label, '#ffe9a8');
   SFX.build();
   s.buildMode = null;
 }
@@ -255,7 +259,9 @@ function updateShades(s, dt) {
     { x: p.x, y: p.y, r: LIGHT.lantern, burn: 4, push: 300 },
     ...s.structures.map((st) => st.kind === 'campfire'
       ? { x: st.x, y: st.y, r: LIGHT.campfire, burn: 11, push: 380 }
-      : { x: st.x, y: st.y, r: LIGHT.shelter, burn: 16, push: Infinity }),
+      : st.kind === 'torch'
+        ? { x: st.x, y: st.y, r: LIGHT.torch, burn: 6, push: 320 }
+        : { x: st.x, y: st.y, r: LIGHT.shelter, burn: 16, push: Infinity }),
   ];
   for (let i = s.shades.length - 1; i >= 0; i--) {
     const sh = s.shades[i];
@@ -338,8 +344,8 @@ function spawnAmbient(s) {
       phase: s.rng.range(0, 6.28),
     });
   }
-  for (const st of s.structures) { // campfire embers, slower and longer-lived
-    if (st.kind === 'campfire' && s.rng.chance(0.3)) {
+  for (const st of s.structures) { // campfire embers, slower and longer-lived; torches shed fewer
+    if ((st.kind === 'campfire' || st.kind === 'torch') && s.rng.chance(st.kind === 'campfire' ? 0.3 : 0.16)) {
       s.ambient.push({
         kind: 'ember', x: st.x + s.rng.range(-7, 7), y: st.y - 10,
         vx: s.rng.range(-5, 5), vy: s.rng.range(-38, -22),
@@ -357,7 +363,7 @@ function spawnAmbient(s) {
       let clear = dist(x, y, p.x, p.y) > LIGHT.lantern + 46;
       if (clear) {
         for (const st of s.structures) {
-          const r = st.kind === 'campfire' ? LIGHT.campfire : LIGHT.shelter;
+          const r = st.kind === 'campfire' ? LIGHT.campfire : st.kind === 'torch' ? LIGHT.torch : LIGHT.shelter;
           if (dist(x, y, st.x, st.y) < r + 34) { clear = false; break; }
         }
       }
@@ -428,7 +434,7 @@ function update(s, dt) {
     if (!inPond(s.world, p.x, ny, -4)) p.y = ny;
     p.x = clamp(p.x, 16, WORLD_W - 16);
     p.y = clamp(p.y, 16, WORLD_H - 16);
-    for (const o of [...s.world.trees, ...s.world.rocks, ...s.structures]) {
+    for (const o of [...s.world.trees, ...s.world.rocks, ...s.structures, s.world.beacon]) {
       const d = dist(p.x, p.y, o.x, o.y), min = (o.r || 15) * 0.72 + 10;
       if (d > 0 && d < min) { p.x = o.x + ((p.x - o.x) / d) * min; p.y = o.y + ((p.y - o.y) / d) * min; }
     }
@@ -451,6 +457,36 @@ function update(s, dt) {
   s.inShelter = s.structures.some((st) => st.kind === 'shelter' && dist(p.x, p.y, st.x, st.y) < LIGHT.shelter);
   if (isNight(s) && s.inShelter) p.hp = Math.min(100, p.hp + SHELTER_HEAL * dt);
 
+  // warmth: firelight and the shelter's glow mend the keeper, bite by bite,
+  // so long as there is food in their belly to burn. Lantern and torch
+  // light alone are too thin to heal by.
+  const byFireLight = s.structures.some((st) => st.kind === 'campfire' && dist(p.x, p.y, st.x, st.y) < LIGHT.campfire);
+  if ((byFireLight || s.inShelter) && p.hunger > 0) p.hp = Math.min(100, p.hp + WARMTH_HEAL * dt);
+
+  // ember shards: walk over one to take it up
+  for (const sh of s.world.shards) {
+    if (!sh.taken && dist(p.x, p.y, sh.x, sh.y) < 27) {
+      sh.taken = true;
+      s.shards++;
+      burst(s, sh.x, sh.y - 6, '#ffb347', 14, 70);
+      addFloater(s, sh.x, sh.y - 40, `Ember Shard ${s.shards}/3`, '#ffd23d');
+      SFX.shard();
+      if (s.shards >= 3) announce(s, 'All three shards hum — return to the beacon!');
+    }
+  }
+
+  // the win: all three shards, standing at the beacon, relight the Hollow
+  if (s.shards >= 3 && dist(p.x, p.y, s.world.beacon.x, s.world.beacon.y) < 58) {
+    s.mode = 'won';
+    s.wonStats = {
+      days: s.day, time: s.stats.time,
+      wood: s.stats.wood, stone: s.stats.stone, berries: s.stats.berries,
+      roast: s.stats.roast, built: s.stats.built,
+    };
+    burst(s, s.world.beacon.x, s.world.beacon.y - 30, '#ffd23d', 30, 120);
+    SFX.win();
+  }
+
   // actions
   if (input.down('KeyE') && p.actCd <= 0 && s.target && !s.buildMode) doGather(s, s.target);
   if (input.wasPressed('KeyF') && !s.buildMode) tryEatOrCook(s);
@@ -460,6 +496,7 @@ function update(s, dt) {
   if (s.buildMode) {
     if (input.wasPressed('Digit1')) s.buildMode = 'campfire';
     if (input.wasPressed('Digit2')) s.buildMode = 'shelter';
+    if (input.wasPressed('Digit3')) s.buildMode = 'torch';
     if (input.wasPressed('Escape')) s.buildMode = null;
     const wx = input.mouse.x + s.cam.x, wy = input.mouse.y + s.cam.y;
     s.ghost = ghostAt(s, wx, wy);
@@ -482,9 +519,9 @@ function update(s, dt) {
   updateShades(s, dt);
   updateWorld(s.world, dt);
 
-  // fireflies of the fire: campfire embers
+  // fireflies of the fire: campfire and torch embers
   for (const st of s.structures) {
-    if (st.kind === 'campfire' && s.rng.chance(0.3)) {
+    if ((st.kind === 'campfire' || st.kind === 'torch') && s.rng.chance(0.3)) {
       s.particles.push({
         x: st.x + s.rng.range(-6, 6), y: st.y - 8, vx: s.rng.range(-6, 6), vy: s.rng.range(-34, -20),
         life: s.rng.range(0.5, 0.9), maxLife: 0.9, color: '#f7a83d', size: s.rng.range(1.6, 2.8),
@@ -542,7 +579,7 @@ function handleModeKeys() {
       S.mode = 'play';
       announce(S, 'Day 1 — gather before dark');
     }
-  } else if (S.mode === 'over') {
+  } else if (S.mode === 'over' || S.mode === 'won') {
     if (input.wasPressed('KeyR')) {
       const seed = seedParam !== null ? seedParam : Math.floor(Math.random() * 1e9);
       S = newRun(seed);
