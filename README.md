@@ -25,7 +25,7 @@ Eleven named characters, most of them women, from thirteen peoples — moon elve
 - **Sally**, the demi-human scavenger — stone buys spice cake, and once, a **Sunshard Glass** that can call the dawn.
 - **Lunara**, moon-elf priestess of the altar; **Sylvaris**, wood-elf ranger; **Kaelith**, dark-elf night merchant; **Aurelia** of the winged folk — veils, quivers, night sight and wind-taught feet.
 - **Faylith**, the fairy queen of the Glimmer Court, and **Kaida**, the dragonborn keeper of the ember road — the Hollow's newest households, with errands of their own.
-- **Sessha**, the lamia of Mirefen — coiled at her steaming pool among the mushrooms, where she keeps the Hollow Wilds' second face. She craves a **grilled fish** and a cup of **Moonpetal Tea**; feed her both and her **Serpent's Blessing** turns the Dune Stingers' venom aside for good — Stung can never settle on you again. Her stall sells the fen's own goods, mushrooms to a **Tide Staff**, and a Devoted keeper finds the fen's mushrooms grow one richer in her honour.
+- **Sessha**, the lamia of Mirefen — coiled at her steaming pool among the mushrooms, where she keeps the Hollow Wilds' second face. She craves a **grilled fish** and a cup of **Moonpetal Tea**; feed her both and her **Serpent's Blessing** turns the Dune Stingers' venom aside for good — Stung can never settle on you again. Her stall sells the fen's own goods, mushrooms to a **Tide Staff** — and two pieces of her own making: the **Serpentfang Spear**, whose prick keeps poisoning for 3s, and **Scaleweave Armour** woven from her shed scales. Worn with the **Serpent's Eye Charm** they complete the **Coil's Accord** (see *Arms & armour*). And a Devoted keeper finds the fen's mushrooms grow one richer in her honour.
 
 And three of the Hollow's peoples come to you as enemies first. The **Lost Ones** — Mireille the blood-elf huntress, Nerissa the deep-sea siren, Lilith the ember imp — hunt you on successive nights alongside Night Wraiths, Fen Lurkers, Frost Revenants, Dune Stingers and Mire Spitters. Fight one down to her last strength and she will waver: offer what she craves, and she joins you as a fighting companion. Refuse, or strike her down, and she is gone for good.
 
@@ -55,8 +55,10 @@ Fighters who answer the aid horn are guests until dawn — they do not grow.
 
 ## Arms & armour
 
-- **30 pieces of gear** across weapons, armour and charms: 27 found, forged, bought, dropped by the Hollow's great hunters or laid at your feet by a won-over Lost One — and three that were always yours, the regalia (see *Attunement & the regalia*).
-- **Armour values**: every coat and ward carries a number, and damage falls off against it — while **piercing** attacks (a Stinger's lunge, the Hulk's slam) ignore a share of it. The forge (G at a campfire) works in three pages: weapons, armour, and the keeper's kit.
+- **42 pieces of gear** across weapons, armour and charms: 39 found, forged, bought, dropped by the Hollow's great hunters or laid at your feet by a won-over Lost One — and three that were always yours, the regalia (see *Attunement & the regalia*).
+- **Armour values**: every coat and ward carries a number, and damage falls off against it — while **piercing** attacks (a Stinger's lunge, the Hulk's slam) ignore a share of it. The forge (G at a campfire) works in four pages now: three of gear, and the keeper's kit.
+- **The late forge & the new finds**: a third forge page of heavier work — the **Sunfall Blade** (light, crits 8% more often), the **Stormcaller Rod** (lightning; every kill feeds the lantern +6 Emberlight), the **Bloodletter** (dark dagger; an eighth of every blow's harm returns to you as health), the **Rime Maul** (water; what it lands on moves half-speed for 1.5s), the **Gossamer Wrap** (Armor 8, elemental harm −30%, pace +5%) and the **Basalt Bulwark** (Armor 32, the heaviest coat the forge can lift) — plus three new charms: the **Coinfinder** (hunters leave Ember Coins behind, one time in three), the **Pilgrim's Charm** (experience +20%) and the **Serpent's Eye** (venoms, glooms and songs let go two-fifths sooner). Beyond the forge: a fallen **Night Wraith** drops the **Nightingale**, a dark bow whose arrows fly through one hunter to the next; and Sessha's stall (above) sells the other two pieces of her set.
+- **The Coil's Accord** — the game's one set: Sessha's **Serpentfang Spear**, **Scaleweave Armour** and the **Serpent's Eye Charm** know each other. Any **two worn together** sharpen every strike by **8%**; **all three** add **5% pace** besides. The status panel reads the Accord back while it holds.
 
 ## Attunement & the regalia
 
@@ -88,8 +90,8 @@ Your fires raise a **claim**: inside it, the night presses less, gardens grow, a
 
 ## The table
 
-- **Cooking (F at a campfire)** — seven recipes now: Roast Berry, Mushroom Skewer, Berry Pie, Herbal Stew, Spiced Roast, **Grilled Fish** and Moonpetal Tea, each with its own blessing (Fired Up, Herbal Warmth, Tide-Blessed…). Foods stack into a full status system — Warmth, Well-Fed, Tea Swiftness, Chilled, Drenched, Gloom-Touched, Songbound, Night Sight and more, all readable on the status panel.
-- **The keeper's kit**, forged and spent standing: bandage (H), antidote (N), lantern oil (L), repair kit (U), beast bait (V), ward candle (O).
+- **Cooking (F at a campfire)** — ten recipes now: Roast Berry, Mushroom Skewer, Berry Pie, Herbal Stew, Spiced Roast, **Grilled Fish**, Moonpetal Tea, and three late additions — **Fisherman's Chowder** (two emberfish and a mushroom: the pond's heartiest bowl, Tide-Blessed for longer), **Smoked Moonkoi** (the rare silver fish, kept over wood: while its satiety lasts, hunger fades half as fast) and the **Frostward Tonic** (brewed, not cooked: elemental harm falls by two-fifths for 60s). Each carries its own blessing (Fired Up, Herbal Warmth, Tide-Blessed, Smoked Satiety, Elemental Ward…). Foods stack into a full status system — Warmth, Well-Fed, Tea Swiftness, Chilled, Drenched, Gloom-Touched, Songbound, Night Sight and more, all readable on the status panel.
+- **The keeper's kit**, forged and spent standing: bandage (H), antidote (N), lantern oil (L), repair kit (U), beast bait (V), ward candle (O) — and two new pockets: the **Ember Flask** (Y: hurled at the nearest hunter, 45 fire harm in a burst) and the **Dawnlight Elixir** (Z: +40 health and +50 Emberlight at once, no fire required).
 
 ## Society
 
@@ -113,7 +115,7 @@ Beside the calling, a second education: **five non-combat professions**, each ta
 
 ## Controls
 
-WASD / arrows move · Shift sprint · E gather / talk / read / harvest / cast a line · F eat, or cook at a campfire (a number chooses; 8 lays a Feast) · B build, two pages (Tab turns) — click to place · J strike · Q Ember Bolt · Space Lantern Surge · 1–4 elemental skills · X Sunshard Glass · G forge · K skill tree · H bandage · N antidote · L lantern oil · U repair kit · V beast bait · O ward candle · T trade (at a person) / turn the panel's page · I call for aid · C the keeper's panel — status, gear (5–8 place attribute points), trades & feats · R turn your attunement (on the end screens, R begins again) · P / Esc pause · M mute.
+WASD / arrows move · Shift sprint · E gather / talk / read / harvest / cast a line · F eat, or cook at a campfire (a number chooses; Y lays a Feast) · B build, two pages (Tab turns) — click to place · J strike · Q Ember Bolt · Space Lantern Surge · 1–4 elemental skills · X Sunshard Glass · G forge · K skill tree · H bandage · N antidote · L lantern oil · U repair kit · V beast bait · O ward candle · Y ember flask · Z dawnlight elixir · T trade (at a person) / turn the panel's page · I call for aid · C the keeper's panel — status, gear (5–8 place attribute points), trades & feats · R turn your attunement (on the end screens, R begins again) · P / Esc pause · M mute.
 
 ## Run it
 

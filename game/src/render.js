@@ -4915,6 +4915,29 @@ function drawHUD(ctx, S) {
       ctx.fillStyle = '#e8a856';
       ctx.beginPath(); ctx.arc(x - 2, y - 3.4, 1.3, 0, Math.PI * 2); ctx.fill();
     }],
+    ['chowder', S.inv.chowder || 0, (x, y) => {
+      ctx.fillStyle = '#7a4a2e'; // the chowder bowl: pond and fen, steaming
+      ctx.beginPath();
+      ctx.moveTo(x - 8.6, y - 3); ctx.lineTo(x + 8.6, y - 3); ctx.lineTo(x + 6.2, y + 6); ctx.lineTo(x - 6.2, y + 6);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#e8a856';
+      ctx.fillRect(x - 8.6, y - 3, 17.2, 2.6);
+      ctx.fillStyle = '#e87f3d';
+      ctx.beginPath(); ctx.arc(x - 2.6, y - 1.6, 1.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#4e7a68';
+      ctx.beginPath(); ctx.arc(x + 2.8, y - 1.6, 1.4, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(220,238,200,0.7)'; ctx.lineWidth = 1.3;
+      ctx.beginPath(); ctx.moveTo(x + 1, y - 6); ctx.quadraticCurveTo(x + 2, y - 9, x + 1, y - 11.4); ctx.stroke();
+    }],
+    ['smoked', S.inv.smoked || 0, (x, y) => {
+      ctx.fillStyle = '#9aa4ae'; // a smoked moonkoi: the silver gone patient and grey-gold
+      ctx.beginPath(); ctx.ellipse(x - 1, y, 9, 4.6, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(x + 6, y); ctx.lineTo(x + 12, y - 5); ctx.lineTo(x + 12, y + 5); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#d8b25c';
+      ctx.beginPath(); ctx.arc(x - 5, y - 0.8, 1.4, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(200,205,215,0.65)'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(x - 3, y - 6); ctx.quadraticCurveTo(x - 2, y - 9, x - 3, y - 11); ctx.stroke();
+    }],
     ['moonkoi', S.inv.moonkoi || 0, (x, y) => {
       ctx.fillStyle = '#dfe9f5'; // a Moonkoi: silver, and entirely improbable
       ctx.beginPath(); ctx.ellipse(x - 1, y, 9, 4.6, 0, 0, Math.PI * 2); ctx.fill();
@@ -4931,6 +4954,14 @@ function drawHUD(ctx, S) {
       ctx.fillRect(x - 7.2, y - 4, 14.4, 2.6);
       ctx.fillStyle = '#e8f0ff'; // a petal, floating in it
       ctx.beginPath(); ctx.ellipse(x, y - 2.4, 2.6, 1.5, 0.4, 0, Math.PI * 2); ctx.fill();
+    }],
+    ['tonic', S.inv.tonic || 0, (x, y) => {
+      ctx.fillStyle = '#3d5a78'; // the Frostward Tonic: a cold blue vial, frost at the lip
+      ctx.fillRect(x - 4.6, y - 2, 9.2, 9);
+      ctx.fillStyle = '#9fc6e8';
+      ctx.fillRect(x - 4.6, y - 2, 9.2, 3);
+      ctx.fillStyle = '#e8f2fa';
+      ctx.fillRect(x - 1.8, y - 6.4, 3.6, 4.4);
     }],
     ['bandage', S.inv.bandage, (x, y) => {
       ctx.fillStyle = '#e8e2d2';
@@ -4980,6 +5011,27 @@ function drawHUD(ctx, S) {
       ctx.quadraticCurveTo(x, y - 0.4, x - 2.2, y - 2); ctx.fill();
       ctx.fillStyle = '#ffe9a8';
       ctx.beginPath(); ctx.arc(x, y - 2.6, 1.2, 0, Math.PI * 2); ctx.fill();
+    }],
+    ['flask', S.inv.flask || 0, (x, y) => {
+      ctx.fillStyle = '#8a4a3a'; // an ember flask: stone shoulders, fire in the belly
+      ctx.beginPath();
+      ctx.moveTo(x - 2, y - 8); ctx.lineTo(x + 2, y - 8); ctx.lineTo(x + 5.6, y - 1);
+      ctx.quadraticCurveTo(x + 6.6, y + 6, x, y + 7); ctx.quadraticCurveTo(x - 6.6, y + 6, x - 5.6, y - 1);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#f0782e';
+      ctx.beginPath(); ctx.arc(x, y + 2, 2.6, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ffd98a';
+      ctx.beginPath(); ctx.arc(x, y + 1.4, 1.2, 0, Math.PI * 2); ctx.fill();
+    }],
+    ['elixir', S.inv.elixir || 0, (x, y) => {
+      ctx.fillStyle = '#c9a83c'; // a dawnlight elixir: the dawn, stoppered in gold glass
+      ctx.fillRect(x - 4.2, y - 1, 8.4, 8);
+      ctx.fillStyle = '#ffe98a';
+      ctx.fillRect(x - 4.2, y - 1, 8.4, 3.2);
+      ctx.fillStyle = '#8a6f4d';
+      ctx.fillRect(x - 1.6, y - 6.2, 3.2, 5.2);
+      ctx.fillStyle = 'rgba(255,255,255,0.7)';
+      ctx.fillRect(x - 2.8, y + 1, 1.4, 4.4);
     }],
   ];
   for (const entry of carried) if (entry[1] > 0) items.push(entry);
@@ -5149,21 +5201,22 @@ function drawHUD(ctx, S) {
     ctx.fillText('Click to place, right where the ghost stands · Tab — the other page · B or Esc — put the tools away', VIEW_W / 2 - 200, 106 + panelH - 40);
   }
 
-  // the campfire forge: three pages, worked like the build menu — two of
-  // gear, and a third of the keeper's small kit. What is yours is struck
+  // the campfire forge: four pages, worked like the build menu — three of
+  // gear, and a fourth of the keeper's small kit. What is yours is struck
   // through (or counted), what you cannot pay for stays cold. A workshop
   // in the claim takes a quarter off the gear pages, as the rules do.
   if (S.forge !== null && S.forge !== undefined && (S.mode === 'play')) {
     const page = S.forge;
-    const titles = ['FORGE — arms of the Hollow (I of III)', 'FORGE — arms, armour & charms (II of III)', 'FORGE — the keeper’s kit (III of III)'];
-    rr(ctx, VIEW_W / 2 - 218, 84, 436, 196, 10);
+    const titles = ['FORGE — arms of the Hollow (I of IV)', 'FORGE — arms, armour & charms (II of IV)', 'FORGE — the late forge (III of IV)', 'FORGE — the keeper’s kit (IV of IV)'];
+    const FH = page >= FORGE_PAGES.length ? 226 : 196; // the kit's page runs longer: eight pockets now, each with its blurb
+    rr(ctx, VIEW_W / 2 - 218, 84, 436, FH, 10);
     ctx.fillStyle = 'rgba(6,8,12,0.72)'; ctx.fill();
     ctx.strokeStyle = 'rgba(255,180,105,0.4)'; ctx.lineWidth = 1; ctx.stroke();
     ctx.fillStyle = '#ffb35c';
     ctx.font = 'bold 13.5px system-ui, sans-serif';
     ctx.fillText(titles[page] || titles[0], VIEW_W / 2 - 200, 106);
     ctx.font = '12.5px system-ui, sans-serif';
-    if (page === 2) {
+    if (page >= FORGE_PAGES.length) {
       const names = { wood: 'wood', stone: 'stone', berries: 'berries', mushroom: 'mushrooms' };
       CRAFTS.forEach((c, i) => {
         const afford = Object.entries(c.cost).every(([k, v]) => (S.inv[k] || 0) >= v);
@@ -5190,7 +5243,8 @@ function drawHUD(ctx, S) {
         const afford = cost && S.inv.wood >= cost.wood && S.inv.stone >= cost.stone;
         const y = 126 + i * 15.5;
         ctx.fillStyle = owned ? 'rgba(245,240,220,0.38)' : afford ? '#f5f0dc' : 'rgba(245,240,220,0.55)';
-        const stat = g.slot === 'weapon' ? `${WEAPON_TYPE_NAMES[g.type]} · ${ELEMENT_NAMES[g.elem]} ${g.dmg}` : g.slot === 'armour' ? `Armor ${g.armor} · −${Math.round(armorReduction(g.armor) * 100)}% harm` : 'Charm';
+        const spec = g.crit ? ` · crit +${Math.round(g.crit * 100)}%` : g.venom ? ' · venom' : g.steal ? ' · lifesteal' : g.emberkill ? ' · ember/kill' : g.slow ? ' · slows' : g.pierce ? ' · piercing' : '';
+        const stat = g.slot === 'weapon' ? `${WEAPON_TYPE_NAMES[g.type]} · ${ELEMENT_NAMES[g.elem]} ${g.dmg}${spec}` : g.slot === 'armour' ? `Armor ${g.armor} · −${Math.round(armorReduction(g.armor) * 100)}% harm${g.elemResist ? ` · elem −${Math.round(g.elemResist * 100)}%` : ''}` : 'Charm';
         const price = cost ? `${cost.wood} wood${cost.stone ? ` · ${cost.stone} stone` : ''}` : '';
         ctx.fillText(`${i + 1}  ${g.name} — ${stat}${owned ? '  ·  yours' : `   ${price}`}`, VIEW_W / 2 - 200, y);
         if (owned) { // struck through, as a ledger strikes what is settled
@@ -5202,14 +5256,15 @@ function drawHUD(ctx, S) {
     }
     ctx.fillStyle = 'rgba(245,240,220,0.6)';
     ctx.font = '11.5px system-ui, sans-serif';
-    ctx.fillText('G — turn the page, then close · Esc — step away from the fire', VIEW_W / 2 - 200, 270);
+    ctx.fillText('G — turn the page, then close · Esc — step away from the fire', VIEW_W / 2 - 200, 84 + FH - 10);
   }
 
   // the cook-fire: F at a campfire opens the pot — the recipes are plain
   // about what they want and what they are worth, and the lid goes back on
   // with F, Esc, or a step away from the fire
   if (S.cook && S.mode === 'play') {
-    rr(ctx, VIEW_W / 2 - 218, 84, 436, 204, 10);
+    const CH = 204 + Math.max(0, RECIPES.length - 7) * 15.5; // the pot's book grows with its recipes
+    rr(ctx, VIEW_W / 2 - 218, 84, 436, CH, 10);
     ctx.fillStyle = 'rgba(6,8,12,0.72)'; ctx.fill();
     ctx.strokeStyle = 'rgba(240,178,122,0.4)'; ctx.lineWidth = 1; ctx.stroke();
     ctx.fillStyle = '#f0b27a';
@@ -5224,7 +5279,7 @@ function drawHUD(ctx, S) {
       const needs = Object.entries(r.needs).map(([k, v]) => `${v} ${names[k] || k}`).join(' + ');
       ctx.fillText(`${i + 1}  ${r.name} — ${needs}   ·   ${r.note}`, VIEW_W / 2 - 200, y);
     });
-    // the eighth row is a table, not a recipe: a master Cook (rank III)
+    // the last row is a table, not a recipe: a master Cook (rank III)
     // lays a Keeper's Feast the whole company eats from (see main.js)
     {
       const fy = 126 + RECIPES.length * 15.5 + 6;
@@ -5232,15 +5287,15 @@ function drawHUD(ctx, S) {
       if (profRankS(S, 'cook') >= 3) {
         const afford = S.inv.roast >= 1 && S.inv.cake >= 1 && S.inv.pie >= 1;
         ctx.fillStyle = afford ? '#f5f0dc' : 'rgba(245,240,220,0.55)';
-        ctx.fillText('8  Keeper’s Feast — 1 roast + 1 cake + 1 pie   ·   a table your company eats from', VIEW_W / 2 - 200, fy);
+        ctx.fillText('Y  Keeper’s Feast — 1 roast + 1 cake + 1 pie   ·   a table your company eats from', VIEW_W / 2 - 200, fy);
       } else {
         ctx.fillStyle = 'rgba(245,240,220,0.4)';
-        ctx.fillText('8  Keeper’s Feast — a master Cook (rank III) sets this table', VIEW_W / 2 - 200, fy);
+        ctx.fillText('Y  Keeper’s Feast — a master Cook (rank III) sets this table', VIEW_W / 2 - 200, fy);
       }
     }
     ctx.fillStyle = 'rgba(245,240,220,0.6)';
     ctx.font = '11.5px system-ui, sans-serif';
-    ctx.fillText('A number cooks · F or Esc — put the lid back on', VIEW_W / 2 - 200, 276);
+    ctx.fillText('A number cooks · F or Esc — put the lid back on', VIEW_W / 2 - 200, 84 + CH - 12);
   }
 
   // the horn's menu: who will answer a call for aid tonight, at what price
@@ -5381,7 +5436,7 @@ function drawTitle(ctx, S) {
     'J — strike with your weapon · Q — Ember Bolt, in your attuned element · Space — Lantern Surge (the Tablets teach it)',
     '1–4 — elemental skills, once learned · R — turn your attunement · X — Sunshard Glass: call the dawn early (night only)',
     'G — forge arms, armour & the keeper’s kit at a campfire · K — the Skill Tree (points for dawns, errands, victories)',
-    'The kit, spent standing: H bandage · N antidote · L lantern oil · U repair kit · V beast bait · O ward candle',
+    'The kit, spent standing: H bandage · N antidote · L lantern oil · U repair kit · V beast bait · O ward candle · Y ember flask · Z dawnlight elixir',
     'C — the keeper’s status & gear · choose who carries the lantern, their calling, and two traits of their nature',
     'T — trade with whoever stands before you: Ember Coins buy what barter cannot (Kaelith keeps the general stall)',
     'I — call for aid in the dark: factions who hold you Friendly answer, at a price in standing',
@@ -6255,7 +6310,7 @@ function drawGearPanel(ctx, S) {
       ctx.fillStyle = ELEMENT_COLORS[g.elem] || 'rgba(245,240,220,0.7)';
       const detail = g.slot === 'weapon'
         ? `${WEAPON_TYPE_NAMES[g.type]} · ${ELEMENT_NAMES[g.elem]} · damage ${g.dmg}${penaltyOf(S, g.type) > 0 ? ` · off-path −${penaltyOf(S, g.type)}%` : ' · signature weight'}`
-        : g.slot === 'armour' ? `Armor ${g.armor} · turns aside ${Math.round(armorReduction(g.armor) * 100)}% of harm (${g.armor} / ${g.armor + 60})` : `Charm · ${g.blurb}`;
+        : g.slot === 'armour' ? `Armor ${g.armor} · turns aside ${Math.round(armorReduction(g.armor) * 100)}% of harm (${g.armor} / ${g.armor + 60})${g.elemResist ? ` · elemental −${Math.round(g.elemResist * 100)}%` : ''}${g.swift ? ` · pace +${Math.round(g.swift * 100)}%` : ''}` : `Charm · ${g.blurb}`;
       ctx.fillText(detail, MX + 20, my);
       my += 13;
       if (g.slot === 'armour') {

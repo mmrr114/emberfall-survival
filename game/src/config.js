@@ -65,6 +65,9 @@ export const FOOD = {
   moontea: { hunger: 10, health: 0 }, // Moonpetal Tea: feeds the lantern more than the keeper
   fish: { hunger: 34, health: 6 }, // Emberfish, raw off the line: honest food, no blessing
   grilled: { hunger: 40, health: 8 }, // Grilled Fish: the pond, over fire (Tide-Blessed, see main.js)
+  chowder: { hunger: 58, health: 20 }, // Fisherman's Chowder: the pond and the fen in one bowl (Tide-Blessed, longer)
+  smoked: { hunger: 65, health: 12 }, // Smoked Moonkoi: the silver fish, kept — a full belly that fades half as fast (Smoked Satiety)
+  tonic: { hunger: 0, health: 0 }, // Frostward Tonic: brewed, not food — the elements blunt themselves on the drinker (see elemwardT)
 };
 
 // ---- the cook-fire's recipes ------------------------------------------------
@@ -79,6 +82,9 @@ export const RECIPES = [
   { id: 'spiced', name: 'Spiced Roast', needs: { roast: 1, mushroom: 1 }, gives: 'spiced', note: 'Hunger 48 · Fired Up 45s' },
   { id: 'grilledfish', name: 'Grilled Fish', needs: { fish: 1, wood: 1 }, gives: 'grilled', note: 'Hunger 40 · Tide-Blessed 40s' },
   { id: 'moontea', name: 'Moonpetal Tea', needs: { moonpetal: 1 }, gives: 'moontea', note: 'Hunger 10 · +30 Emberlight · regen 40s' },
+  { id: 'chowder', name: 'Fisherman’s Chowder', needs: { fish: 2, mushroom: 1 }, gives: 'chowder', note: 'Hunger 58 · mends 20 · Tide-Blessed 50s' },
+  { id: 'smoked', name: 'Smoked Moonkoi', needs: { moonkoi: 1, wood: 1 }, gives: 'smoked', note: 'Hunger 65 · mends 12 · Satiety 150s' },
+  { id: 'tonic', name: 'Frostward Tonic', needs: { mushroom: 2, moonpetal: 1 }, gives: 'tonic', note: 'Brewed · elemental harm −40% for 60s' },
 ];
 
 // How long a Garden Plot (Herbalist II) takes to raise its next crop.
@@ -96,6 +102,8 @@ export const CRAFTS = [
   { id: 'kit', name: 'Repair Kit', cost: { wood: 3, stone: 2 }, blurb: 'U — mend one of your works whole, at once, for no wood' },
   { id: 'bait', name: 'Beast Bait', cost: { berries: 3 }, blurb: 'V — a smell the night prefers to you, for 10s' },
   { id: 'candle', name: 'Ward Candle', cost: { wood: 2, stone: 1 }, blurb: 'O — a small light no plain Shade will cross; it dies at dawn' },
+  { id: 'flask', name: 'Ember Flask', cost: { stone: 3, mushroom: 1 }, blurb: 'Y — hurl bottled emberfall at the nearest hunter: 45 fire harm in a burst' },
+  { id: 'elixir', name: 'Dawnlight Elixir', cost: { moonpetal: 1, berries: 2 }, blurb: 'Z — drink the dawn down: +40 health and +50 Emberlight, at once' },
 ];
 
 export const HUNGER_DRAIN = { base: 0.42, sprint: 0.95, nightMul: 1.5 };
@@ -289,34 +297,54 @@ export const classMaxHp = (cls, sturdy) => (CLASS_BY_ID[cls] ? CLASS_BY_ID[cls].
 // won-over soul's gratitude). These equipment charms are their own things,
 // separate from the six blessings the peoples give (Ember Charm and kin),
 // which ride on their own flags exactly as before.
+// The late forge's arms carry one more gift apiece, read in main.js where
+// the blow lands: `crit` (extra crit chance), `venom` (seconds of poison),
+// `steal` (the share of a blow's harm returned as health), `emberkill`
+// (Emberlight for a kill), `slow` (seconds at half pace), `pierce` (extra
+// hunters a shot flies through). An armour may carry `elemResist` (a share
+// of elemental harm turned aside, as the Mantle wards) and `swift` (pace).
+// Three pieces share `set: 'serpent'` — Sessha's Coil's Accord: two worn
+// together sharpen every strike, all three quicken the feet as well.
 export const GEAR = {
   'keeper-blade': { slot: 'weapon', name: 'Keeper’s Blade', type: 'blade', elem: 'light', dmg: 16, cost: { wood: 6, stone: 2 }, blurb: 'The lantern’s own edge, dawn-bright' },
   'ironwood-blade': { slot: 'weapon', name: 'Ironwood Blade', type: 'blade', elem: 'earth', dmg: 22, cost: { wood: 10, stone: 6 }, blurb: 'Heartwood and stone in one temper' },
   'stormbrand': { slot: 'weapon', name: 'Stormbrand', type: 'blade', elem: 'lightning', dmg: 27, cost: null, blurb: 'The Hulk’s hoard — a blade that remembers thunder' },
+  'sunfall-blade': { slot: 'weapon', name: 'Sunfall Blade', type: 'blade', elem: 'light', dmg: 30, crit: 0.08, cost: { wood: 16, stone: 12 }, blurb: 'Dawn, quenched in a long edge — it crits 8% more often' },
   'dawn-spear': { slot: 'weapon', name: 'Dawn Spear', type: 'spear', elem: 'light', dmg: 15, cost: { wood: 5, stone: 3 }, blurb: 'A shrine spear, tipped with morning' },
   'frostspear': { slot: 'weapon', name: 'Frostspear', type: 'spear', elem: 'water', dmg: 23, cost: null, blurb: 'What the Revenant was carrying, frozen mid-grief' },
   'siren-spear': { slot: 'weapon', name: 'Siren’s Spear', type: 'spear', elem: 'water', dmg: 25, cost: null, blurb: 'Nerissa’s gratitude, barbed like a song' },
+  'serpentfang-spear': { slot: 'weapon', name: 'Serpentfang Spear', type: 'spear', elem: 'earth', dmg: 27, venom: 3, cost: null, set: 'serpent', blurb: 'Sessha’s own fang, hafted — what it pricks, it poisons for 3s' },
   'trail-bow': { slot: 'weapon', name: 'Trail Bow', type: 'bow', elem: 'wind', dmg: 14, cost: { wood: 6, stone: 0 }, blurb: 'A scout’s bow, strung with road-wind' },
   'ranger-longbow': { slot: 'weapon', name: 'Ranger’s Longbow', type: 'bow', elem: 'wind', dmg: 21, cost: { wood: 9, stone: 3 }, blurb: 'The long draw of the wood’s own' },
   'crimson-bow': { slot: 'weapon', name: 'Crimson Bow', type: 'bow', elem: 'dark', dmg: 24, cost: null, blurb: 'Mireille’s gratitude — it hunts beside you now' },
+  'nightingale': { slot: 'weapon', name: 'Nightingale', type: 'bow', elem: 'dark', dmg: 26, pierce: 1, cost: null, blurb: 'A wraith’s bow — its arrows fly through one hunter to the next' },
   'ember-staff': { slot: 'weapon', name: 'Ember Staff', type: 'staff', elem: 'fire', dmg: 15, cost: { wood: 5, stone: 2 }, blurb: 'A hearth-rod, crowned with caught fire' },
   'tide-staff': { slot: 'weapon', name: 'Tide Staff', type: 'staff', elem: 'water', dmg: 22, cost: null, blurb: 'What the Spitter spat around, washed clean' },
   'cinder-rod': { slot: 'weapon', name: 'Cinder Rod', type: 'staff', elem: 'fire', dmg: 24, cost: null, blurb: 'Lilith’s gratitude — mostly not on fire' },
+  'stormcaller-rod': { slot: 'weapon', name: 'Stormcaller Rod', type: 'staff', elem: 'lightning', dmg: 26, emberkill: 6, cost: { wood: 11, stone: 7 }, blurb: 'It drinks the storm out of what it kills: +6 Emberlight a kill' },
   'shade-dagger': { slot: 'weapon', name: 'Shade Dagger', type: 'dagger', elem: 'dark', dmg: 13, cost: { wood: 4, stone: 2 }, blurb: 'A quiet knife for a loud night' },
   'venomfang': { slot: 'weapon', name: 'Venomfang', type: 'dagger', elem: 'earth', dmg: 20, cost: null, blurb: 'The Stinger’s own tail, kept' },
   'gale-dagger': { slot: 'weapon', name: 'Gale Dagger', type: 'dagger', elem: 'wind', dmg: 24, cost: { wood: 7, stone: 4 }, blurb: 'It cuts the way the tower wind argues' },
+  'bloodletter': { slot: 'weapon', name: 'Bloodletter', type: 'dagger', elem: 'dark', dmg: 22, steal: 0.125, cost: { wood: 8, stone: 9 }, blurb: 'It gives back an eighth of what it takes — in blood, to you' },
   'quarry-hammer': { slot: 'weapon', name: 'Quarry Hammer', type: 'hammer', elem: 'earth', dmg: 18, cost: { wood: 8, stone: 5 }, blurb: 'It built the beacon. It can unbuild the night' },
   'thunder-maul': { slot: 'weapon', name: 'Thunder Maul', type: 'hammer', elem: 'lightning', dmg: 26, cost: { wood: 12, stone: 8 }, blurb: 'A sledge with a storm in the head' },
+  'rime-maul': { slot: 'weapon', name: 'Rime Maul', type: 'hammer', elem: 'water', dmg: 30, slow: 1.5, cost: { wood: 13, stone: 10 }, blurb: 'Frostmere in a hammer’s head — what it lands on moves half-speed for 1.5s' },
   'keeper-cloak': { slot: 'armour', name: 'Keeper’s Cloak', armor: 5, cost: null, blurb: 'Waxed wool and a hundred years of weather' },
   'barkplate': { slot: 'armour', name: 'Barkplate Armour', armor: 11, cost: { wood: 10, stone: 4 }, blurb: 'Pine bark, boiled and strapped' },
   'frostweave': { slot: 'armour', name: 'Frostweave Mail', armor: 17, chill: true, cost: { wood: 9, stone: 7 }, blurb: 'The frost takes hold at half its pace' },
   'lurker-hide': { slot: 'armour', name: 'Lurker-Hide Armour', armor: 19, cost: null, blurb: 'The fen’s brute, worn the other way round' },
   'dawnplate': { slot: 'armour', name: 'Dawnplate Armour', armor: 26, cost: { wood: 14, stone: 10 }, blurb: 'Stone and heartwood, sworn to the morning' },
+  'gossamer-wrap': { slot: 'armour', name: 'Gossamer Wrap', armor: 8, elemResist: 0.3, swift: 0.05, cost: { wood: 7, stone: 5 }, blurb: 'Glimmer-silk: light on the back, and the elements slide off it (−30%)' },
+  'scaleweave': { slot: 'armour', name: 'Scaleweave Armour', armor: 15, elemResist: 0.2, cost: null, set: 'serpent', blurb: 'Sessha’s shed scales, woven green — elemental harm finds a fifth less of you' },
+  'basalt-bulwark': { slot: 'armour', name: 'Basalt Bulwark', armor: 32, cost: { wood: 16, stone: 14 }, blurb: 'The Hulk’s own stone, persuaded into a coat — the heaviest the forge can lift' },
   'emberheart': { slot: 'charm', name: 'Emberheart Charm', cost: { wood: 4, stone: 3 }, blurb: 'Emberlight refills 25% faster' },
   'wardstone': { slot: 'charm', name: 'Wardstone', cost: { wood: 3, stone: 6 }, blurb: 'Works you build stand 30% stronger' },
   'windstep': { slot: 'charm', name: 'Windstep Charm', cost: { wood: 5, stone: 2 }, blurb: 'Movement +6% — the wind, subcontracted' },
   'hunter-charm': { slot: 'charm', name: 'Hunter’s Charm', cost: { wood: 6, stone: 3 }, blurb: 'Weapon strikes land 10% harder' },
   'mooncharm': { slot: 'charm', name: 'Mooncharm', cost: { wood: 4, stone: 5 }, blurb: 'Proficiency grows 50% faster' },
+  'coinfinder': { slot: 'charm', name: 'Coinfinder Charm', cost: { wood: 5, stone: 5 }, blurb: 'What the night drops, you find: hunters leave Ember Coins behind, one time in three' },
+  'pilgrim-charm': { slot: 'charm', name: 'Pilgrim’s Charm', cost: { wood: 6, stone: 4 }, blurb: 'The road teaches faster: experience +20%' },
+  'serpent-eye': { slot: 'charm', name: 'Serpent’s Eye Charm', cost: { wood: 5, stone: 4 }, set: 'serpent', blurb: 'A lamia’s shed eye, worn at the throat: venoms, glooms and songs let go of you two-fifths sooner' },
   // ---- the regalia: three pieces no forge makes and no stall buys --------
   // They wake with the keeper (see RELIC_TIERS): the Arm's type, element and
   // damage, and the Mantle's Armor, are rewritten by main.js's syncRelics as
@@ -342,10 +370,12 @@ export const WEAPON_STYLE = {
   bow: { mode: 'shot', speed: 580, cd: 0.55, life: 0.75 },
   staff: { mode: 'shot', speed: 480, cd: 0.6, life: 0.8 },
 };
-// The campfire forge: two pages of nine, priced in wood and stone.
+// The campfire forge: three pages of nine, priced in wood and stone — the
+// third is the late forge, where the Hollow's heavier work waits.
 export const FORGE_PAGES = [
   ['keeper-blade', 'dawn-spear', 'trail-bow', 'ember-staff', 'shade-dagger', 'quarry-hammer', 'ironwood-blade', 'ranger-longbow', 'thunder-maul'],
   ['gale-dagger', 'barkplate', 'frostweave', 'dawnplate', 'emberheart', 'wardstone', 'windstep', 'hunter-charm', 'mooncharm'],
+  ['sunfall-blade', 'stormcaller-rod', 'bloodletter', 'rime-maul', 'gossamer-wrap', 'basalt-bulwark', 'coinfinder', 'pilgrim-charm', 'serpent-eye'],
 ];
 
 // ---- the elemental skills & the skill tree ---------------------------------------
@@ -595,8 +625,9 @@ export const INV_NAMES = {
   pie: 'Berry Pie', herbalstew: 'Herbal Stew', spiced: 'Spiced Roast', skewer: 'Mushroom Skewer',
   moontea: 'Moonpetal Tea', draught: 'Umbral Draught', glass: 'Sunshard Glass',
   fish: 'Emberfish', moonkoi: 'Moonkoi', grilled: 'Grilled Fish',
+  chowder: 'Fisherman’s Chowder', smoked: 'Smoked Moonkoi', tonic: 'Frostward Tonic',
   bandage: 'Bandage', antidote: 'Antidote Draught', oil: 'Lantern Oil', kit: 'Repair Kit',
-  bait: 'Beast Bait', candle: 'Ward Candle',
+  bait: 'Beast Bait', candle: 'Ward Candle', flask: 'Ember Flask', elixir: 'Dawnlight Elixir',
 };
 // A trade row is one of: { gear: '<gear id>', price } — an arm, a suit or a
 // charm, yours for good; or { inv: '<inventory key>', price } — a good,
@@ -627,7 +658,7 @@ export const NPC_STOCKS = {
   aurelia: [{ inv: 'tea', price: 7 }, { gear: 'windstep', price: 28 }, { gear: 'gale-dagger', price: 44 }, { inv: 'cake', price: 6 }],
   faylith: [{ inv: 'moonpetal', price: 5 }, { inv: 'candle', price: 4 }, { inv: 'moontea', price: 6 }, { inv: 'berries', price: 1 }],
   kaida: [{ inv: 'kit', price: 7 }, { inv: 'spiced', price: 6 }, { gear: 'quarry-hammer', price: 30 }, { gear: 'thunder-maul', price: 52 }],
-  sessha: [{ inv: 'mushroom', price: 2 }, { inv: 'antidote', price: 5 }, { inv: 'skewer', price: 4 }, { gear: 'tide-staff', price: 34 }],
+  sessha: [{ inv: 'mushroom', price: 2 }, { inv: 'antidote', price: 5 }, { inv: 'skewer', price: 4 }, { gear: 'tide-staff', price: 34 }, { gear: 'serpentfang-spear', price: 40 }, { gear: 'scaleweave', price: 38 }],
 };
 // What the general stall buys back, and at what rate: a bundle of `n` of the
 // good, for `rate` coins apiece. The keeper's spare arms are bought too, at
