@@ -82,6 +82,7 @@ export function generateWorld(seed) {
     beacon: null, shards: [],
     mossHome: null, pavilion: null, moonpetals: [], tablets: [],
     shrine: null, sallyCamp: null,
+    moonAltar: null, rangerCamp: null, kaelithStall: null, ruinedTower: null,
     seedT: hashSeed(String(seed) + ':temp'), seedM: hashSeed(String(seed) + ':moist'),
     anchors: null, icePond: null, mirePools: [], mushrooms: [],
     deadTrees: [], succulents: [], bones: [],
@@ -400,6 +401,98 @@ export function generateWorld(seed) {
       [...landmarks, [world.sallyCamp.x, world.sallyCamp.y, 110],
        ...world.tablets.map((t) => [t.x, t.y, 200])], 30);
     if (t5) world.tablets.push({ x: t5.x, y: t5.y, r: 14, id: 4 });
+  }
+
+  // ---- the other peoples of the Hollow ------------------------------------
+  // Raised last of all, like the shrine and the camp before them, so every
+  // older stone in the Hollow stands exactly where it always did.
+  const folkAvoid = [
+    ...landmarks, ...iceAvoid,
+    [world.shrine.x, world.shrine.y, 150], [world.sallyCamp.x, world.sallyCamp.y, 150],
+    ...world.tablets.map((t) => [t.x, t.y, 90]),
+    ...world.moonpetals.map((mp) => [mp.x, mp.y, 60]),
+  ];
+
+  // Lunara's moon altar: a ring of pale stones and a crescent-crowned
+  // pillar, on any dry ground the night can find it by.
+  {
+    const spot = drySpot(300, 920, folkAvoid, 40);
+    const stones = [];
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + rng.range(-0.14, 0.14);
+      stones.push({
+        x: spot.x + Math.cos(a) * 44, y: spot.y + Math.sin(a) * 44 * 0.72,
+        s: rng.range(0.75, 1.2), rot: rng.range(0, Math.PI * 2),
+      });
+    }
+    world.moonAltar = {
+      x: spot.x, y: spot.y,
+      pillar: { x: spot.x - 4, y: spot.y - 16, r: 10 },
+      stones,
+      stand: { x: spot.x + 22, y: spot.y + 8 },
+    };
+    clearAround(spot.x, spot.y, 62);
+    folkAvoid.push([spot.x, spot.y, 170]);
+  }
+
+  // Sylvaris keeps a ranger's camp in Emberwood: a lean-to, a target stump
+  // full of other people's arrows, and a fire ring she rarely bothers with.
+  {
+    const spot = inBiome('emberwood', cx, cy, [170, 640], folkAvoid, 40)
+      || drySpot(240, 700, folkAvoid, 40);
+    world.rangerCamp = {
+      x: spot.x, y: spot.y,
+      leanTo: { x: spot.x - 26, y: spot.y - 14 },
+      stump: { x: spot.x + 30, y: spot.y - 22, r: 9 },
+      fireRing: { x: spot.x + 2, y: spot.y + 16 },
+      stand: { x: spot.x + 8, y: spot.y - 2 },
+    };
+    clearAround(spot.x, spot.y, 58);
+    folkAvoid.push([spot.x, spot.y, 170]);
+  }
+
+  // Kaelith's lantern stall at the fen's edge: a counter, a violet lamp,
+  // and prices quoted only after dark.
+  {
+    const spot = inBiome('mirefen', mireA.x, mireA.y, [250, 540], folkAvoid, 36)
+      || inBiome('mirefen', mireA.x, mireA.y, [60, 300], folkAvoid, 36)
+      || drySpot(300, 900, folkAvoid, 36);
+    world.kaelithStall = {
+      x: spot.x, y: spot.y,
+      counter: { x: spot.x, y: spot.y + 4 },
+      lantern: { x: spot.x + 24, y: spot.y - 18, r: 7 },
+      stand: { x: spot.x - 4, y: spot.y - 12 },
+    };
+    clearAround(spot.x, spot.y, 56);
+    folkAvoid.push([spot.x, spot.y, 170]);
+  }
+
+  // The ruined tower: the Ember Court's old watch-post, broken at the top
+  // and nested in ever since. Anywhere but the frost — the winged folk
+  // roost where the wind is merely rude, not cruel.
+  {
+    let spot = null;
+    for (let t = 0; t < 8 && !spot; t++) {
+      const cand = drySpot(330, 950, folkAvoid, 44);
+      if (biomeAt(world, cand.x, cand.y) !== 'frostmere') spot = cand;
+    }
+    if (!spot) spot = drySpot(330, 950, folkAvoid, 44);
+    world.ruinedTower = {
+      x: spot.x, y: spot.y, r: 24,
+      perch: { x: spot.x + 4, y: spot.y - 74 },
+      stand: { x: spot.x + 4, y: spot.y - 74 }, // Aurelia is spoken to where she perches
+    };
+    clearAround(spot.x, spot.y, 66);
+    folkAvoid.push([spot.x, spot.y, 170]);
+  }
+
+  // A sixth Keeper's Tablet — the Peoples of the Hollow — set wide from
+  // its five elders, so the whole of the lore is still walked for.
+  {
+    const s = drySpot(230, 920, [
+      ...folkAvoid, ...world.tablets.map((t) => [t.x, t.y, 210]),
+    ], 30);
+    world.tablets.push({ x: s.x, y: s.y, r: 14, id: 5 });
   }
   return world;
 }

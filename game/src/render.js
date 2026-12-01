@@ -4,7 +4,7 @@
 // lantern, campfires and shelters) give the day/night cycle its mood.
 import {
   VIEW_W, VIEW_H, WORLD_W, WORLD_H, LIGHT, COSTS, TITLE, SUBTITLE, STORY, OBJECTIVE,
-  EMBER_MAX, SURGE_CD, BIOME_NAMES, WEATHER_NAMES,
+  EMBER_MAX, SURGE_CD, BIOME_NAMES, WEATHER_NAMES, LOST_ONES,
 } from './config.js';
 import { biomeWeights } from './world.js';
 
@@ -32,6 +32,17 @@ const bramXY = (S) => ({ x: S.world.beacon.x + 48, y: S.world.beacon.y + 18 });
 const sallyAbout = (S) => !isNightTod(S.tod); // day and dusk; the tent shuts at night
 const yukiXY = (S) => S.world.shrine.stand;
 const sallyXY = (S) => S.world.sallyCamp.stand;
+// The other peoples, by the same clock as the rules in main.js: the
+// moon-elf and the dark-elf merchant keep the night, the wood-elf ranger
+// the day, and the winged folk the morning sky alone.
+const lunaraAbout = (S) => isNightTod(S.tod);
+const lunaraXY = (S) => S.world.moonAltar.stand;
+const sylvarisAbout = (S) => !isNightTod(S.tod);
+const sylvarisXY = (S) => S.world.rangerCamp.stand;
+const kaelithAbout = (S) => isNightTod(S.tod);
+const kaelithXY = (S) => S.world.kaelithStall.stand;
+const aureliaAbout = (S) => S.tod < 0.46 || S.tod >= 0.985;
+const aureliaXY = (S) => S.world.ruinedTower.perch;
 const bloodMoon = (S) => S.day % 3 === 0;
 
 // ---- the baked lands --------------------------------------------------------
@@ -172,6 +183,24 @@ export function draw(ctx, S) {
     if (inView(cp.lantern.x, cp.lantern.y)) drawables.push({ y: cp.lantern.y + 8, f: () => drawCampLantern(ctx, S, cam) });
     if (inView(cp.wheel.x, cp.wheel.y)) drawables.push({ y: cp.wheel.y + 4, f: () => drawWheel(ctx, S, cam) });
   }
+  {
+    const al = S.world.moonAltar; // the moon altar: ring first, then its crowned pillar
+    if (inView(al.x, al.y, 130)) drawables.push({ y: al.y + 8, f: () => drawMoonAltar(ctx, S, cam) });
+    const rc = S.world.rangerCamp;
+    if (inView(rc.leanTo.x, rc.leanTo.y, 120)) drawables.push({ y: rc.leanTo.y + 14, f: () => drawLeanTo(ctx, S, cam) });
+    if (inView(rc.stump.x, rc.stump.y)) drawables.push({ y: rc.stump.y + 5, f: () => drawTargetStump(ctx, S, cam) });
+    if (inView(rc.fireRing.x, rc.fireRing.y)) drawables.push({ y: rc.fireRing.y + 3, f: () => drawFireRing(ctx, S, cam) });
+    const ks = S.world.kaelithStall;
+    if (inView(ks.x, ks.y, 130)) drawables.push({ y: ks.y + 12, f: () => drawKaelithStall(ctx, S, cam) });
+    const tw = S.world.ruinedTower;
+    if (inView(tw.x, tw.y, 170)) drawables.push({
+      y: tw.y + 10,
+      f: () => { // the tower, and its tenant drawn with it so the stones never paint over her wings
+        drawRuinedTower(ctx, S, cam);
+        if (aureliaAbout(S)) drawAurelia(ctx, S, cam);
+      },
+    });
+  }
   for (const d of S.world.deadTrees) if (inView(d.x, d.y)) drawables.push({ y: d.y, f: () => drawDeadTree(ctx, S, d, cam) });
   for (const su of S.world.succulents) if (inView(su.x, su.y)) drawables.push({ y: su.y, f: () => drawSucculent(ctx, S, su, cam) });
   for (const bo of S.world.bones) if (inView(bo.x, bo.y)) drawables.push({ y: bo.y, f: () => drawBones(ctx, S, bo, cam) });
@@ -193,7 +222,28 @@ export function draw(ctx, S) {
     const sp = sallyXY(S);
     if (inView(sp.x, sp.y)) drawables.push({ y: sp.y, f: () => drawSally(ctx, S, cam) });
   }
-  for (const sh of S.shades) if (inView(sh.x, sh.y)) drawables.push({ y: sh.y, f: () => drawShade(ctx, S, sh, cam) });
+  if (lunaraAbout(S)) {
+    const lp = lunaraXY(S);
+    if (inView(lp.x, lp.y)) drawables.push({ y: lp.y, f: () => drawLunara(ctx, S, cam) });
+  }
+  if (sylvarisAbout(S)) {
+    const rp = sylvarisXY(S);
+    if (inView(rp.x, rp.y)) drawables.push({ y: rp.y, f: () => drawSylvaris(ctx, S, cam) });
+  }
+  if (kaelithAbout(S)) {
+    const kp = kaelithXY(S);
+    if (inView(kp.x, kp.y)) drawables.push({ y: kp.y, f: () => drawKaelith(ctx, S, cam) });
+  }
+  for (const sh of S.shades) if (inView(sh.x, sh.y)) drawables.push({
+    y: sh.y,
+    f: () => sh.kind === 'wraith' ? drawWraith(ctx, S, sh, cam)
+      : sh.kind === 'lurker' ? drawLurker(ctx, S, sh, cam)
+      : drawShade(ctx, S, sh, cam),
+  });
+  if (S.lostActive && inView(S.lostActive.x, S.lostActive.y)) {
+    drawables.push({ y: S.lostActive.y, f: () => drawLostFigure(ctx, S, S.lostActive, cam) });
+  }
+  for (const a of S.allies || []) if (inView(a.x, a.y)) drawables.push({ y: a.y, f: () => drawLostFigure(ctx, S, a, cam) });
   if (S.mode !== 'over') drawables.push({ y: S.player.y, f: () => drawPlayer(ctx, S, cam) });
   if (S.pip) drawables.push({ y: S.pip.y + 46, f: () => drawPip(ctx, S, cam) });
   drawables.sort((a, b) => a.y - b.y);
@@ -213,6 +263,7 @@ export function draw(ctx, S) {
   drawMoonpetals(ctx, S, cam);
   drawMushroomGlow(ctx, S, cam);
   drawBolts(ctx, S, cam);
+  drawProjectiles(ctx, S, cam);
   drawSurgeRing(ctx, S, cam);
   drawBroochSparkle(ctx, S);
   drawWeather(ctx, S);
@@ -245,6 +296,7 @@ export function draw(ctx, S) {
   }
   drawToast(ctx, S);
   if (S.dialogue) drawDialogue(ctx, S);
+  if (S.panel && (S.mode === 'play' || S.mode === 'pause')) drawStatusPanel(ctx, S);
 }
 
 function drawPond(ctx, S, cam, dl) {
@@ -626,6 +678,29 @@ function drawGroundProps(ctx, S, cam) {
       ctx.fillStyle = 'rgba(170,140,88,0.3)';
       ctx.beginPath(); ctx.ellipse(cx2 + 6, cy2 + 4, 56, 30, 0, 0, Math.PI * 2); ctx.fill();
     }
+  }
+  // the new clearings wear their own ground: pale gravel inside the altar's
+  // ring, trodden earth at the ranger's camp, fen-dark loam at the night
+  // stall, and the tower's fallen stones ground to a grey apron
+  {
+    const patch = (wx, wy, rx, ry, col, col2) => {
+      const x = wx - cam.x, y = wy - cam.y;
+      if (x < -160 || x > VIEW_W + 160 || y < -140 || y > VIEW_H + 140) return;
+      ctx.fillStyle = col;
+      ctx.beginPath(); ctx.ellipse(x, y + 6, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+      if (col2) {
+        ctx.fillStyle = col2;
+        ctx.beginPath(); ctx.ellipse(x - 6, y + 3, rx * 0.62, ry * 0.62, 0, 0, Math.PI * 2); ctx.fill();
+      }
+    };
+    const al = S.world.moonAltar;
+    patch(al.x, al.y, 62, 38, 'rgba(196,198,216,0.42)', 'rgba(214,216,230,0.3)');
+    const rc = S.world.rangerCamp;
+    patch(rc.x, rc.y, 66, 38, 'rgba(112,96,58,0.35)', 'rgba(96,82,48,0.25)');
+    const ks = S.world.kaelithStall;
+    patch(ks.x, ks.y, 64, 38, 'rgba(44,52,38,0.45)', 'rgba(56,62,44,0.3)');
+    const tw = S.world.ruinedTower;
+    patch(tw.x, tw.y, 76, 42, 'rgba(120,124,130,0.4)', 'rgba(104,108,114,0.3)');
   }
   // the fen's mushrooms, unlit by day — their glow waits for the dark pass
   for (const mu of S.world.mushrooms) {
@@ -1178,12 +1253,25 @@ function drawWheel(ctx, S, cam) {
 }
 
 // Sally, the Dune Scavenger: sun scarf, goggles, satchel, and a grin that
-// has closed a thousand sales.
+// has closed a thousand sales. Demi-human, fox-eared, and proud of the tail.
 function drawSally(ctx, S, cam) {
   const sp = sallyXY(S);
   const x = sp.x - cam.x, y = sp.y - cam.y;
   const bob = Math.sin(S.time * 2.1 + 2) * 0.7;
   shadow(ctx, x, y + 11, 12, 4.2);
+  // the tail: a fox's banner, out the back of the trousers, arguing with
+  // the same wind as everything else Sally owns — orange, white at the end
+  const sway = Math.sin(S.time * 2.6 + 1) * 2.2;
+  ctx.strokeStyle = '#d97c2e'; ctx.lineWidth = 5.2; ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x - 4, y + 4);
+  ctx.quadraticCurveTo(x - 14, y + 6, x - 16.5 + sway, y - 3 - bob * 0.4);
+  ctx.stroke();
+  ctx.strokeStyle = '#f2ede2'; ctx.lineWidth = 4.4;
+  ctx.beginPath();
+  ctx.moveTo(x - 15.4 + sway * 0.8, y - 0.6 - bob * 0.35);
+  ctx.quadraticCurveTo(x - 16.2 + sway, y - 2.4 - bob * 0.4, x - 16.5 + sway, y - 3.4 - bob * 0.4);
+  ctx.stroke();
   ctx.fillStyle = '#5d4a30'; // trousers and boots
   ctx.fillRect(x - 5.6, y + 2, 4.8, 9);
   ctx.fillRect(x + 1, y + 2, 4.8, 9);
@@ -1226,6 +1314,28 @@ function drawSally(ctx, S, cam) {
   ctx.beginPath(); ctx.arc(x, y - 16.4 - bob, 3, 0.3, Math.PI - 0.5); ctx.stroke();
   ctx.fillStyle = '#ffffff'; // one tooth, proudly
   ctx.fillRect(x - 0.6, y - 14.7 - bob, 1.5, 1.6);
+  // the ears: fox triangles poking clean through the scarf, dark at the tips
+  ctx.fillStyle = '#d97c2e';
+  for (const sgn of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(x + sgn * 2.2, y - 22.6 - bob);
+    ctx.lineTo(x + sgn * 5.6, y - 29.6 - bob);
+    ctx.lineTo(x + sgn * 7.6, y - 21.8 - bob);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#5d3a1e';
+    ctx.beginPath();
+    ctx.moveTo(x + sgn * 4.6, y - 26.4 - bob);
+    ctx.lineTo(x + sgn * 5.6, y - 29.6 - bob);
+    ctx.lineTo(x + sgn * 6.4, y - 25.2 - bob);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#f2c9a0'; // the pale inner ear
+    ctx.beginPath();
+    ctx.moveTo(x + sgn * 4.2, y - 23.4 - bob);
+    ctx.lineTo(x + sgn * 5.5, y - 27.2 - bob);
+    ctx.lineTo(x + sgn * 6.6, y - 23 - bob);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#d97c2e';
+  }
   // the sun scarf: orange, wrapped, with a tail that argues with the wind
   ctx.fillStyle = '#e07b2a';
   ctx.beginPath(); ctx.arc(x, y - 20.4 - bob, 6.4, Math.PI * 0.95, Math.PI * 2.05); ctx.fill();
@@ -1249,6 +1359,453 @@ function drawSally(ctx, S, cam) {
   }
 }
 
+
+// ---------------- the other peoples' places --------------------------------
+// Lunara's moon altar: a ring of pale stones around a crescent-crowned
+// pillar. By day it is only old stone; the light pass gives it back its
+// moon after dark.
+function drawMoonAltar(ctx, S, cam) {
+  const al = S.world.moonAltar;
+  for (const st of al.stones) {
+    const x = st.x - cam.x, y = st.y - cam.y;
+    shadow(ctx, x, y + 3, 8 * st.s, 3);
+    ctx.save();
+    ctx.translate(x, y); ctx.rotate(st.rot);
+    ctx.fillStyle = '#c6c9d4';
+    ctx.beginPath(); ctx.ellipse(0, -3, 7.4 * st.s, 5.6 * st.s, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.beginPath(); ctx.ellipse(-1.6, -5, 3.6 * st.s, 2.2 * st.s, -0.3, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+  const p = al.pillar;
+  const x = p.x - cam.x, y = p.y - cam.y;
+  shadow(ctx, x, y + 5, 13, 4.4);
+  ctx.fillStyle = '#a9adb9'; // the plinth and the tapered pillar
+  ctx.fillRect(x - 11, y + 1, 22, 5);
+  ctx.beginPath();
+  ctx.moveTo(x - 7.6, y + 2); ctx.lineTo(x - 5.2, y - 30); ctx.lineTo(x + 5.2, y - 30); ctx.lineTo(x + 7.6, y + 2);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.16)';
+  ctx.beginPath();
+  ctx.moveTo(x - 7.6, y + 2); ctx.lineTo(x - 5.2, y - 30); ctx.lineTo(x - 0.6, y - 30); ctx.lineTo(x - 1.4, y + 2);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(52,54,66,0.5)'; ctx.lineWidth = 1.2; // the carver's grooves
+  ctx.beginPath(); ctx.moveTo(x - 6, y - 10); ctx.lineTo(x + 6, y - 10); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x - 5.6, y - 19); ctx.lineTo(x + 5.6, y - 19); ctx.stroke();
+  // the crescent it is crowned with: silver-gold, horns up, patient
+  const cy = y - 40 + Math.sin(S.time * 1.2) * 0.7;
+  ctx.fillStyle = '#e6d9a0';
+  ctx.beginPath();
+  ctx.arc(x, cy, 8.4, 0, Math.PI * 2);
+  ctx.arc(x + 3.4, cy - 2.2, 6.8, 0, Math.PI * 2);
+  ctx.fill('evenodd');
+  ctx.fillStyle = '#fdf6d8';
+  ctx.beginPath(); ctx.arc(x - 4.4, cy + 3.4, 1.4, 0, Math.PI * 2); ctx.fill();
+}
+
+// Sylvaris's lean-to: two poles, a roof of living leaves, a bedroll that
+// has slept in worse places than this and says so.
+function drawLeanTo(ctx, S, cam) {
+  const lt = S.world.rangerCamp.leanTo;
+  const x = lt.x - cam.x, y = lt.y - cam.y;
+  shadow(ctx, x + 2, y + 15, 26, 5.4);
+  ctx.strokeStyle = '#5d4630'; ctx.lineWidth = 3; ctx.lineCap = 'round'; // the poles
+  ctx.beginPath(); ctx.moveTo(x - 16, y + 14); ctx.lineTo(x - 8, y - 16); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x + 18, y + 14); ctx.lineTo(x + 10, y - 16); ctx.stroke();
+  ctx.fillStyle = '#4d7038'; // the leaf roof, layered like scales
+  ctx.beginPath();
+  ctx.moveTo(x - 22, y - 6); ctx.quadraticCurveTo(x, y - 26, x + 24, y - 8);
+  ctx.lineTo(x + 18, y + 2); ctx.quadraticCurveTo(x, y - 12, x - 16, y + 3);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#5d8544';
+  for (let i = 0; i < 5; i++) {
+    const lx = x - 16 + i * 8.4, ly = y - 13 + Math.abs(i - 2) * 1.8;
+    ctx.beginPath(); ctx.ellipse(lx, ly, 5.4, 3, 0.4, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = '#7a6248'; // the bedroll
+  rr(ctx, x - 10, y + 8, 24, 7, 3.4); ctx.fill();
+  ctx.fillStyle = '#8f9a68';
+  rr(ctx, x - 10, y + 8, 8, 7, 3.4); ctx.fill();
+}
+
+// The target stump: painted rings, and the evidence of practice.
+function drawTargetStump(ctx, S, cam) {
+  const st = S.world.rangerCamp.stump;
+  const x = st.x - cam.x, y = st.y - cam.y;
+  shadow(ctx, x, y + 5, 11, 3.6);
+  ctx.fillStyle = '#7a5c3e';
+  ctx.fillRect(x - 8, y - 8, 16, 13);
+  ctx.fillStyle = '#c9a86a'; // the cut face, ringed for aiming
+  ctx.beginPath(); ctx.ellipse(x, y - 8.6, 9.4, 4.4, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#a34d1f'; ctx.lineWidth = 1.3;
+  ctx.beginPath(); ctx.ellipse(x, y - 8.6, 6.2, 2.8, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = '#c22f38';
+  ctx.beginPath(); ctx.ellipse(x, y - 8.6, 2.4, 1.2, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#4c3a20'; ctx.lineWidth = 1.7; ctx.lineCap = 'round'; // one arrow, home
+  ctx.beginPath(); ctx.moveTo(x + 1.4, y - 9.4); ctx.lineTo(x + 10, y - 15); ctx.stroke();
+  ctx.fillStyle = '#e8e2d2';
+  ctx.beginPath();
+  ctx.moveTo(x + 10, y - 15); ctx.lineTo(x + 13.4, y - 16.8); ctx.lineTo(x + 12, y - 12.8);
+  ctx.closePath(); ctx.fill();
+}
+
+// Her fire ring: cold stones and grey ash. Sylvaris cooks by moonlight
+// and philosophy, mostly.
+function drawFireRing(ctx, S, cam) {
+  const fr = S.world.rangerCamp.fireRing;
+  const x = fr.x - cam.x, y = fr.y - cam.y;
+  ctx.fillStyle = 'rgba(70,66,60,0.55)';
+  ctx.beginPath(); ctx.ellipse(x, y, 11, 6.4, 0, 0, Math.PI * 2); ctx.fill();
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2;
+    const sx = x + Math.cos(a) * 12.6, sy = y + Math.sin(a) * 7;
+    ctx.fillStyle = i % 2 ? '#8d9299' : '#787e85';
+    ctx.beginPath(); ctx.arc(sx, sy, 2.6, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.strokeStyle = '#3a2c1c'; ctx.lineWidth = 2.4; ctx.lineCap = 'round'; // charred logs, crossed
+  ctx.beginPath(); ctx.moveTo(x - 6, y + 2); ctx.lineTo(x + 5, y - 3); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x - 5, y - 3.4); ctx.lineTo(x + 6, y + 1.6); ctx.stroke();
+}
+
+// Kaelith's lantern stall: dark cloth, a counter of small bright bottles,
+// and the violet lamp the fen has learned to steer by.
+function drawKaelithStall(ctx, S, cam) {
+  const ks = S.world.kaelithStall;
+  const x = ks.x - cam.x, y = ks.y - cam.y;
+  shadow(ctx, x, y + 12, 30, 6);
+  ctx.strokeStyle = '#3c3644'; ctx.lineWidth = 3; ctx.lineCap = 'round'; // the posts
+  ctx.beginPath(); ctx.moveTo(x - 22, y + 10); ctx.lineTo(x - 22, y - 20); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x + 22, y + 10); ctx.lineTo(x + 22, y - 20); ctx.stroke();
+  ctx.fillStyle = '#463a5e'; // the canopy, dark violet and faintly embroidered
+  ctx.beginPath();
+  ctx.moveTo(x - 28, y - 18); ctx.quadraticCurveTo(x, y - 27, x + 28, y - 18);
+  ctx.lineTo(x + 24, y - 11); ctx.quadraticCurveTo(x, y - 18, x - 24, y - 11);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(216,178,92,0.75)';
+  for (const ox of [-16, 0, 16]) { ctx.beginPath(); ctx.arc(x + ox, y - 15.4, 1.1, 0, Math.PI * 2); ctx.fill(); }
+  ctx.fillStyle = '#5d4a30'; // the counter
+  ctx.fillRect(x - 21, y + 2, 42, 9);
+  ctx.fillStyle = '#6e5738';
+  ctx.fillRect(x - 21, y + 2, 42, 3);
+  // his stock: small bright bottles, each a bottled hour of the night
+  const bottles = [[-14, '#9a86e0'], [-8.4, '#5fc6c0'], [-2.8, '#e56bb1'], [2.8, '#b9aef0'], [8.4, '#7dd87d'], [14, '#f0a35e']];
+  for (const [ox, col] of bottles) {
+    ctx.fillStyle = col;
+    ctx.fillRect(x + ox - 1.9, y - 3.6, 3.8, 5.8);
+    ctx.fillRect(x + ox - 0.9, y - 5.4, 1.8, 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    ctx.fillRect(x + ox - 1.2, y - 2.8, 1, 3.4);
+  }
+  // the violet lantern, hanging at the stall's corner
+  const l = ks.lantern;
+  const lx = l.x - cam.x, ly = l.y - cam.y;
+  ctx.strokeStyle = '#33302a'; ctx.lineWidth = 1.7;
+  ctx.beginPath(); ctx.moveTo(x + 22, y - 19); ctx.lineTo(lx, ly - 7); ctx.stroke();
+  ctx.fillStyle = '#2c2833';
+  ctx.fillRect(lx - 4.4, ly - 7, 8.8, 11.6);
+  const fl = 0.8 + Math.sin(S.time * 8 + l.x * 3) * 0.2;
+  ctx.fillStyle = `rgba(154,134,224,${(0.75 + fl * 0.25).toFixed(3)})`;
+  ctx.fillRect(lx - 2.6, ly - 4.4, 5.2, 6.6);
+  ctx.fillStyle = '#e2dcff';
+  ctx.fillRect(lx - 1.1, ly - 2.8, 2.2, 3.6);
+}
+
+// The ruined tower: the Ember Court's old watch-post, its top broken like
+// a snapped candle, and a nest where a watch-post used to be.
+function drawRuinedTower(ctx, S, cam) {
+  const tw = S.world.ruinedTower;
+  const x = tw.x - cam.x, y = tw.y - cam.y;
+  shadow(ctx, x, y + 9, 30, 6.4);
+  // rubble at its feet: what the top became
+  ctx.fillStyle = '#787e85';
+  for (const [ox, oy, r] of [[-26, 6, 5], [-17, 9, 3.6], [24, 8, 4.4], [31, 5, 3], [16, 10, 2.8]]) {
+    ctx.beginPath(); ctx.arc(x + ox, y + oy, r, 0, Math.PI * 2); ctx.fill();
+  }
+  // the body: a tapered drum of grey blocks, ninety years of weather in it
+  const grad = ctx.createLinearGradient(x - 20, 0, x + 20, 0);
+  grad.addColorStop(0, '#84898f'); grad.addColorStop(0.55, '#767b82'); grad.addColorStop(1, '#62676e');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.moveTo(x - 21, y + 8); ctx.lineTo(x - 15, y - 62);
+  ctx.lineTo(x - 9, y - 70); ctx.lineTo(x - 3, y - 63); ctx.lineTo(x + 4, y - 71);
+  ctx.lineTo(x + 10, y - 64); ctx.lineTo(x + 15, y - 68); ctx.lineTo(x + 16, y + 8);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(40,42,48,0.4)'; ctx.lineWidth = 1.2; // block seams
+  for (const oy of [-14, -30, -46]) {
+    ctx.beginPath(); ctx.moveTo(x - 19 + (oy + 14) * 0.1, y + oy); ctx.lineTo(x + 17 - (oy + 14) * 0.1, y + oy); ctx.stroke();
+  }
+  for (const [ox, oy] of [[-6, -22], [5, -38], [-3, -52]]) {
+    ctx.beginPath(); ctx.moveTo(x + ox, y + oy); ctx.lineTo(x + ox, y + oy + 13); ctx.stroke();
+  }
+  ctx.fillStyle = 'rgba(24,26,32,0.85)'; // the door, long since stairless
+  ctx.beginPath();
+  ctx.moveTo(x - 5, y + 8); ctx.lineTo(x - 5, y - 6); ctx.quadraticCurveTo(x, y - 11, x + 5, y - 6); ctx.lineTo(x + 5, y + 8);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(24,26,32,0.7)'; // a window slit, watching nothing
+  ctx.fillRect(x + 6.4, y - 44, 3, 9);
+  // the nest platform: planks and twigs where the lookout stood
+  const pk = S.world.ruinedTower.perch;
+  const px = pk.x - cam.x, py = pk.y - cam.y;
+  ctx.strokeStyle = '#5d4630'; ctx.lineWidth = 2.4;
+  ctx.beginPath(); ctx.moveTo(px - 13, py + 15); ctx.lineTo(px - 4, py + 5); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(px + 13, py + 15); ctx.lineTo(px + 4, py + 5); ctx.stroke();
+  ctx.fillStyle = '#7a5c3e';
+  ctx.fillRect(px - 15, py + 12, 30, 3.6);
+  ctx.strokeStyle = '#6e5133'; ctx.lineWidth = 1.7; // the nest itself, twig by twig
+  for (const [ox, a] of [[-9, -0.4], [-4, 0.2], [1, -0.2], [6, 0.4], [10, -0.3]]) {
+    ctx.beginPath();
+    ctx.moveTo(px + ox - 3, py + 12); ctx.lineTo(px + ox + 3, py + 12 + a * 4);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#8a6a48';
+  ctx.beginPath(); ctx.ellipse(px, py + 12.4, 11, 3, 0, 0, Math.PI * 2); ctx.fill();
+}
+
+// ---------------- the other peoples, in person -------------------------------
+// Lunara, priestess of the moon elves: silver hair, pale violet robes, and
+// a crescent worn like a small, polite crown.
+function drawLunara(ctx, S, cam) {
+  const lp = lunaraXY(S);
+  const x = lp.x - cam.x, y = lp.y - cam.y;
+  const bob = Math.sin(S.time * 1.4 + 3) * 0.6;
+  shadow(ctx, x, y + 11, 12, 4.2);
+  // silver hair, behind everything: moonlight that learned to fall
+  ctx.fillStyle = '#d5d8e6';
+  ctx.beginPath();
+  ctx.moveTo(x - 6.2, y - 22 - bob); ctx.quadraticCurveTo(x - 8.6, y - 4, x - 7, y + 9);
+  ctx.lineTo(x + 7, y + 9); ctx.quadraticCurveTo(x + 8.6, y - 4, x + 6.2, y - 22 - bob);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(167,158,222,0.35)';
+  ctx.fillRect(x + 2.4, y - 20 - bob, 2.4, 26);
+  // the pale violet robe: a long bell of cloth, silver at the hem
+  ctx.fillStyle = '#8f86c9';
+  ctx.beginPath();
+  ctx.moveTo(x - 5.2, y - 14 - bob); ctx.lineTo(x + 5.2, y - 14 - bob);
+  ctx.lineTo(x + 10.6, y + 11); ctx.lineTo(x - 10.6, y + 11);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#a79ede';
+  ctx.beginPath();
+  ctx.moveTo(x - 5.2, y - 14 - bob); ctx.lineTo(x - 1, y - 14 - bob); ctx.lineTo(x - 3.4, y + 11); ctx.lineTo(x - 10.6, y + 11);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#e8e6f5'; ctx.lineWidth = 1.6; // the silver hem and sash
+  ctx.beginPath(); ctx.moveTo(x - 10.2, y + 9.4); ctx.lineTo(x + 10.2, y + 9.4); ctx.stroke();
+  ctx.strokeStyle = '#6f66ad'; ctx.lineWidth = 2.2;
+  ctx.beginPath(); ctx.moveTo(x - 4.6, y - 6 - bob); ctx.lineTo(x + 4.6, y - 6 - bob); ctx.stroke();
+  // sleeves, long and still
+  ctx.fillStyle = '#847bbf';
+  ctx.beginPath(); ctx.moveTo(x - 5, y - 13 - bob); ctx.lineTo(x - 9.4, y - 1 - bob); ctx.lineTo(x - 5.2, y - 0.4 - bob); ctx.lineTo(x - 3.2, y - 11 - bob); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(x + 5, y - 13 - bob); ctx.lineTo(x + 9.4, y - 1 - bob); ctx.lineTo(x + 5.2, y - 0.4 - bob); ctx.lineTo(x + 3.2, y - 11 - bob); ctx.closePath(); ctx.fill();
+  // face, and the hair's front fall
+  ctx.fillStyle = '#f4e9dc';
+  ctx.beginPath(); ctx.arc(x, y - 18.6 - bob, 5.4, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#d5d8e6';
+  ctx.beginPath(); ctx.arc(x, y - 20.2 - bob, 5.8, Math.PI * 1.02, Math.PI * 1.98); ctx.fill();
+  ctx.fillRect(x - 5.8, y - 20.4 - bob, 2, 8);
+  ctx.fillRect(x + 3.8, y - 20.4 - bob, 2, 8);
+  // elven ears, long and unhurried, through the silver
+  ctx.fillStyle = '#f4e9dc';
+  for (const sgn of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(x + sgn * 4.6, y - 20.6 - bob);
+    ctx.lineTo(x + sgn * 10.6, y - 23.4 - bob);
+    ctx.lineTo(x + sgn * 5.2, y - 17.8 - bob);
+    ctx.closePath(); ctx.fill();
+  }
+  // violet eyes, half-lidded with a hundred years of ledgers
+  ctx.fillStyle = '#6f66ad';
+  ctx.fillRect(x - 3.2, y - 18.8 - bob, 2, 1.3);
+  ctx.fillRect(x + 1.3, y - 18.8 - bob, 2, 1.3);
+  // the crescent hairpiece: gold horns above her brow
+  ctx.fillStyle = '#e6d9a0';
+  ctx.beginPath();
+  ctx.arc(x, y - 26.6 - bob, 4.6, 0, Math.PI * 2);
+  ctx.arc(x + 1.9, y - 27.8 - bob, 3.7, 0, Math.PI * 2);
+  ctx.fill('evenodd');
+  ctx.fillStyle = '#b9aef0'; // a small moonstone at her throat
+  ctx.beginPath(); ctx.arc(x, y - 12.6 - bob, 1.7, 0, Math.PI * 2); ctx.fill();
+}
+
+// Sylvaris, ranger of the wood elves: a leaf-cloak, a bow that has never
+// once been decorative, and her quiver riding high.
+function drawSylvaris(ctx, S, cam) {
+  const rp = sylvarisXY(S);
+  const x = rp.x - cam.x, y = rp.y - cam.y;
+  const bob = Math.sin(S.time * 1.9 + 0.6) * 0.6;
+  shadow(ctx, x, y + 11, 12, 4.2);
+  ctx.fillStyle = '#3a2e20'; // boots
+  ctx.fillRect(x - 5.4, y + 3, 4.6, 8);
+  ctx.fillRect(x + 1, y + 3, 4.6, 8);
+  // the quiver, riding her back: brown leather, two fletchings showing
+  ctx.save();
+  ctx.translate(x - 8.6, y - 12 - bob); ctx.rotate(0.35);
+  ctx.fillStyle = '#6e5133';
+  ctx.fillRect(-2.6, -6, 5.2, 13);
+  ctx.fillStyle = '#8f9a68';
+  ctx.beginPath(); ctx.moveTo(-1.8, -6); ctx.lineTo(-3.4, -10.6); ctx.lineTo(0.2, -8); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#e8e2d2';
+  ctx.beginPath(); ctx.moveTo(1.8, -6); ctx.lineTo(3.6, -10.2); ctx.lineTo(0.4, -8.2); ctx.closePath(); ctx.fill();
+  ctx.restore();
+  // the leaf cloak: green layers, scalloped like its namesake
+  ctx.fillStyle = '#3f6030';
+  ctx.beginPath();
+  ctx.moveTo(x - 10.6, y + 8 - bob * 0.3); ctx.quadraticCurveTo(x - 10, y - 13 - bob, x - 4.4, y - 15 - bob);
+  ctx.lineTo(x + 4.4, y - 15 - bob); ctx.quadraticCurveTo(x + 10, y - 13 - bob, x + 10.6, y + 8 - bob * 0.3);
+  ctx.quadraticCurveTo(x + 6, y + 5.4 - bob * 0.3, x + 3, y + 8.6 - bob * 0.3);
+  ctx.quadraticCurveTo(x, y + 5.8 - bob * 0.3, x - 3, y + 8.6 - bob * 0.3);
+  ctx.quadraticCurveTo(x - 6, y + 5.4 - bob * 0.3, x - 10.6, y + 8 - bob * 0.3);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#557d3e'; // leaf scales along the shoulders
+  for (const ox of [-6.4, -2.2, 2.2, 6.4]) {
+    ctx.beginPath(); ctx.ellipse(x + ox, y - 11.6 - bob, 2.8, 1.9, ox * 0.06, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.strokeStyle = '#c9a86a'; ctx.lineWidth = 1.5; // a cord at the throat
+  ctx.beginPath(); ctx.moveTo(x - 3.6, y - 12.6 - bob); ctx.lineTo(x + 3.6, y - 12.6 - bob); ctx.stroke();
+  // face under the hood's shadow, chestnut hair escaping it
+  ctx.fillStyle = '#eecfae';
+  ctx.beginPath(); ctx.arc(x, y - 17.6 - bob, 5.3, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#7a4a28';
+  ctx.beginPath(); ctx.arc(x, y - 19.4 - bob, 5.9, Math.PI * 1.02, Math.PI * 1.98); ctx.fill();
+  ctx.fillRect(x - 5.9, y - 19.6 - bob, 2.1, 6.4);
+  ctx.fillRect(x + 3.8, y - 19.6 - bob, 2.1, 6.4);
+  // elven ears, shorter than her cousin's, sharper than her tongue
+  ctx.fillStyle = '#eecfae';
+  for (const sgn of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(x + sgn * 4.4, y - 19.4 - bob);
+    ctx.lineTo(x + sgn * 9.2, y - 21.4 - bob);
+    ctx.lineTo(x + sgn * 5, y - 16.8 - bob);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.fillStyle = '#2e4630'; // green eyes, watching the treeline even now
+  ctx.fillRect(x - 3.1, y - 17.8 - bob, 1.9, 1.2);
+  ctx.fillRect(x + 1.3, y - 17.8 - bob, 1.9, 1.2);
+  // the bow, held easy in her left hand: yew, strung, patient
+  const bx = x - 13.4, by = y - 6 - bob;
+  ctx.strokeStyle = '#6e5133'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.arc(bx, by, 11.5, Math.PI * 0.62, Math.PI * 1.38); ctx.stroke();
+  ctx.strokeStyle = 'rgba(240,238,228,0.85)'; ctx.lineWidth = 0.9;
+  const top = { x: bx + Math.cos(Math.PI * 0.62) * 11.5, y: by + Math.sin(Math.PI * 0.62) * 11.5 };
+  const bot = { x: bx + Math.cos(Math.PI * 1.38) * 11.5, y: by + Math.sin(Math.PI * 1.38) * 11.5 };
+  ctx.beginPath(); ctx.moveTo(top.x, top.y); ctx.lineTo(bot.x, bot.y); ctx.stroke();
+  ctx.strokeStyle = '#8a613c'; ctx.lineWidth = 3; // her arm to the bow
+  ctx.beginPath(); ctx.moveTo(x - 6.4, y - 9 - bob); ctx.lineTo(bx + 2, by + 1); ctx.stroke();
+}
+
+// Kaelith, merchant of the dark elves: ash-grey skin, white hair, and a
+// coat cut like a closing argument.
+function drawKaelith(ctx, S, cam) {
+  const kp = kaelithXY(S);
+  const x = kp.x - cam.x, y = kp.y - cam.y;
+  const bob = Math.sin(S.time * 1.5 + 5) * 0.5;
+  shadow(ctx, x, y + 11, 12, 4.2);
+  // the coat: near-black violet, long, with its lining showing at the hem
+  ctx.fillStyle = '#2c2733';
+  ctx.beginPath();
+  ctx.moveTo(x - 5.6, y - 14.6 - bob); ctx.lineTo(x + 5.6, y - 14.6 - bob);
+  ctx.lineTo(x + 8.6, y + 11); ctx.lineTo(x - 8.6, y + 11);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#463a5e'; // the lining, and the open front
+  ctx.beginPath();
+  ctx.moveTo(x - 1.8, y - 14.6 - bob); ctx.lineTo(x + 1.8, y - 14.6 - bob); ctx.lineTo(x + 3.4, y + 11); ctx.lineTo(x - 3.4, y + 11);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#57497a';
+  ctx.beginPath(); ctx.moveTo(x - 8.6, y + 11); ctx.lineTo(x + 8.6, y + 11); ctx.lineTo(x + 7.6, y + 8.2); ctx.lineTo(x - 7.6, y + 8.2); ctx.closePath(); ctx.fill();
+  // the high collar, up behind his ears like a held secret
+  ctx.fillStyle = '#241f2b';
+  ctx.beginPath();
+  ctx.moveTo(x - 6.4, y - 13 - bob); ctx.lineTo(x - 7.4, y - 21 - bob); ctx.lineTo(x - 2, y - 17.4 - bob);
+  ctx.lineTo(x + 2, y - 17.4 - bob); ctx.lineTo(x + 7.4, y - 21 - bob); ctx.lineTo(x + 6.4, y - 13 - bob);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#d8b25c'; // three small certainties of brass down the front
+  for (const oy of [-9.4, -5.4, -1.4]) { ctx.beginPath(); ctx.arc(x, y + oy - bob, 1, 0, Math.PI * 2); ctx.fill(); }
+  // ash-grey face, white hair swept back from it
+  ctx.fillStyle = '#a3a8b0';
+  ctx.beginPath(); ctx.arc(x, y - 17.8 - bob, 5.4, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#eef0f2';
+  ctx.beginPath(); ctx.arc(x, y - 19.8 - bob, 5.9, Math.PI * 1.05, Math.PI * 1.95); ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(x - 5.9, y - 19.6 - bob); ctx.quadraticCurveTo(x - 7.6, y - 24.6 - bob, x - 2.4, y - 23.6 - bob);
+  ctx.lineTo(x - 3.4, y - 19.8 - bob); ctx.closePath(); ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(x + 5.9, y - 19.6 - bob); ctx.quadraticCurveTo(x + 7.6, y - 24.6 - bob, x + 2.4, y - 23.6 - bob);
+  ctx.lineTo(x + 3.4, y - 19.8 - bob); ctx.closePath(); ctx.fill();
+  // dark-elven ears: long blades through the white
+  ctx.fillStyle = '#a3a8b0';
+  for (const sgn of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(x + sgn * 4.6, y - 19.6 - bob);
+    ctx.lineTo(x + sgn * 11.4, y - 22.6 - bob);
+    ctx.lineTo(x + sgn * 5.2, y - 16.6 - bob);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.fillStyle = '#7a4a8c'; // violet eyes, pricing everything they rest on
+  ctx.fillRect(x - 3.2, y - 18 - bob, 2, 1.3);
+  ctx.fillRect(x + 1.3, y - 18 - bob, 2, 1.3);
+  ctx.strokeStyle = 'rgba(40,36,48,0.7)'; ctx.lineWidth = 1; // the suggestion of a smile
+  ctx.beginPath(); ctx.arc(x, y - 15.2 - bob, 2.2, 0.5, Math.PI - 0.9); ctx.stroke();
+  // one hand raised, a vial of his stock between two fingers
+  ctx.strokeStyle = '#2c2733'; ctx.lineWidth = 3.2; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(x + 5.6, y - 10 - bob); ctx.lineTo(x + 11, y - 6.4 - bob); ctx.stroke();
+  ctx.fillStyle = '#9a86e0';
+  ctx.fillRect(x + 10.2, y - 10.6 - bob, 3.2, 4.6);
+  ctx.fillStyle = '#e2dcff';
+  ctx.fillRect(x + 11.2, y - 12 - bob, 1.2, 1.6);
+}
+
+// Aurelia of the winged folk: white-and-gold wings, a sky-blue dress, and
+// the posture of someone the ground has never once disappointed.
+function drawAurelia(ctx, S, cam) {
+  const ap = aureliaXY(S);
+  const x = ap.x - cam.x, y = ap.y - cam.y;
+  const bob = Math.sin(S.time * 1.8 + 2) * 1.1; // she perches the way others hover: barely touching
+  const flap = Math.sin(S.time * 1.8 + 2) * 2.4;
+  shadow(ctx, x, y + 13, 13, 3.6);
+  // the wings: two fans of long feathers, white warmed to gold at the tips
+  for (const sgn of [-1, 1]) {
+    for (let i = 0; i < 4; i++) {
+      const spread = 13 + i * 5.4, lift = -6 - i * 3.4 + flap * (0.4 + i * 0.22);
+      ctx.fillStyle = i % 2 ? '#f4efe2' : '#efe6d0';
+      ctx.beginPath();
+      ctx.ellipse(x + sgn * spread * 0.62, y - 12 - bob + lift * 0.4, spread * 0.62, 3.4 - i * 0.3, sgn * (0.5 - i * 0.1), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#e3b93c';
+      ctx.beginPath();
+      ctx.ellipse(x + sgn * spread * 1.18, y - 11 - bob + lift * 0.55, 2.6, 1.7, sgn * 0.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#faf6ea'; // the covert fan at the shoulder
+    ctx.beginPath(); ctx.ellipse(x + sgn * 7.4, y - 16 - bob + flap * 0.3, 7.6, 4.4, sgn * 0.6, 0, Math.PI * 2); ctx.fill();
+  }
+  // the sky-blue dress, gold at the sash, short enough for flying weather
+  ctx.fillStyle = '#7db8dd';
+  ctx.beginPath();
+  ctx.moveTo(x - 5, y - 13 - bob); ctx.lineTo(x + 5, y - 13 - bob);
+  ctx.lineTo(x + 8.6, y + 4 - bob); ctx.lineTo(x - 8.6, y + 4 - bob);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#a5d2ee';
+  ctx.beginPath();
+  ctx.moveTo(x - 5, y - 13 - bob); ctx.lineTo(x - 0.8, y - 13 - bob); ctx.lineTo(x - 2.6, y + 4 - bob); ctx.lineTo(x - 8.6, y + 4 - bob);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#d8b25c'; ctx.lineWidth = 2.2;
+  ctx.beginPath(); ctx.moveTo(x - 4.8, y - 5.4 - bob); ctx.lineTo(x + 4.8, y - 5.4 - bob); ctx.stroke();
+  ctx.fillStyle = '#f0ead2'; // bare legs, and feet that point like a dancer's
+  ctx.fillRect(x - 3.8, y + 4 - bob, 3, 7);
+  ctx.fillRect(x + 0.8, y + 4 - bob, 3, 7);
+  // golden hair, wind-combed, and a small circlet that stays on out of habit
+  ctx.fillStyle = '#f4e3ae';
+  ctx.beginPath(); ctx.arc(x, y - 17.4 - bob, 5.5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#ecd28a';
+  ctx.beginPath(); ctx.arc(x, y - 19.2 - bob, 5.9, Math.PI * 1.02, Math.PI * 1.98); ctx.fill();
+  ctx.fillRect(x - 5.9, y - 19.4 - bob, 2.1, 7.4);
+  ctx.fillRect(x + 3.8, y - 19.4 - bob, 2.1, 7.4);
+  ctx.strokeStyle = '#d8b25c'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(x - 5.2, y - 21.4 - bob); ctx.quadraticCurveTo(x, y - 23 - bob, x + 5.2, y - 21.4 - bob); ctx.stroke();
+  ctx.fillStyle = '#7db8dd';
+  ctx.beginPath(); ctx.arc(x, y - 22.2 - bob, 1.3, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#33506b'; // sky-dark eyes, used to distances
+  ctx.fillRect(x - 3.1, y - 17.6 - bob, 1.9, 1.2);
+  ctx.fillRect(x + 1.3, y - 17.6 - bob, 1.9, 1.2);
+}
 
 // Four quiet neighbours, one to a land. All flee; none can be touched.
 function drawCritter(ctx, S, c, cam) {
@@ -1558,6 +2115,412 @@ function drawShade(ctx, S, sh, cam) {
   ctx.restore();
 }
 
+// A Night Wraith: a tattered white shroud with long arms and a face that is
+// mostly absence. It moves like laundry in a gale and dies like it, too.
+function drawWraith(ctx, S, sh, cam) {
+  const x = sh.x - cam.x, y = sh.y - cam.y;
+  const dir = sh.dir >= 0 ? 1 : -1;
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, sh.fade));
+  const sway = Math.sin(S.time * 3.2 + sh.phase) * 2.2;
+  const drift = Math.sin(S.time * 5.1 + sh.phase) * 1.6;
+  shadow(ctx, x, y + 9, 15, 4);
+  // the long arms, hanging forward and swaying with wants of their own
+  ctx.strokeStyle = '#c9cedb'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+  for (const sgn of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(x + sgn * 7, y - 14 + drift * 0.4);
+    ctx.quadraticCurveTo(x + sgn * 13 + sway, y - 2, x + sgn * 11 + sway * 1.4, y + 9 + Math.sin(S.time * 4 + sgn) * 1.6);
+    ctx.stroke();
+  }
+  // the shroud: a pale bell of cloth, torn at the hem into slow tongues
+  ctx.fillStyle = '#e3e7ef';
+  ctx.beginPath();
+  ctx.moveTo(x - 4, y - 30 + drift);
+  ctx.quadraticCurveTo(x - 13, y - 22, x - 12.5, y - 6);
+  for (let i = 0; i <= 4; i++) {
+    const hx = -12.5 + i * 6.2;
+    ctx.lineTo(x + hx + Math.sin(S.time * 4.4 + sh.phase + i * 1.9) * 1.6, y + 6 + (i % 2 ? 3.4 : 0));
+  }
+  ctx.quadraticCurveTo(x + 13, y - 22, x + 4, y - 30 + drift);
+  ctx.quadraticCurveTo(x, y - 33.5 + drift, x - 4, y - 30 + drift);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(150,158,178,0.5)'; // the shroud's shaded side
+  ctx.beginPath();
+  ctx.moveTo(x + 1, y - 30 + drift);
+  ctx.quadraticCurveTo(x + 12, y - 22, x + 12.5, y - 6);
+  ctx.lineTo(x + 12.5, y + 5); ctx.lineTo(x + 2, y + 4);
+  ctx.quadraticCurveTo(x + 3, y - 14, x + 1, y - 30 + drift);
+  ctx.closePath(); ctx.fill();
+  // the face: a dark hollow, and in it two violet sparks of attention
+  ctx.fillStyle = '#14121f';
+  ctx.beginPath(); ctx.ellipse(x + dir * 1.5, y - 23 + drift, 5.4, 6.8, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#b9aef0';
+  ctx.shadowColor = '#8a7fd6'; ctx.shadowBlur = 6;
+  ctx.beginPath(); ctx.arc(x + dir * 1.5 - 2.2, y - 24 + drift, 1.3, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(x + dir * 1.5 + 2.2, y - 24 + drift, 1.3, 0, Math.PI * 2); ctx.fill();
+  ctx.shadowBlur = 0;
+  if (sh.flash > 0) {
+    ctx.globalAlpha = Math.min(1, sh.flash * 4.5);
+    ctx.fillStyle = '#fff3c4';
+    ctx.beginPath(); ctx.ellipse(x, y - 12, 13, 21, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = Math.max(0, Math.min(1, sh.fade));
+  }
+  ctx.restore();
+}
+
+// The Fen Lurker: Mirefen standing up. A moss-humped brute with arms like
+// roots and eyes like drowned lanterns, in no hurry at all.
+function drawLurker(ctx, S, sh, cam) {
+  const x = sh.x - cam.x, y = sh.y - cam.y;
+  const dir = sh.dir >= 0 ? 1 : -1;
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, sh.fade));
+  const heave = Math.sin(S.time * 2.2 + sh.phase) * 1.8;
+  shadow(ctx, x, y + 10, 32, 8);
+  // root-arms, knuckles in the mud
+  ctx.strokeStyle = '#26331f'; ctx.lineWidth = 8; ctx.lineCap = 'round';
+  for (const sgn of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(x + sgn * 22, y - 18 + heave * 0.4);
+    ctx.quadraticCurveTo(x + sgn * 31, y - 4, x + sgn * 27, y + 9);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#77875a';
+  ctx.beginPath(); ctx.arc(x - 27, y + 9, 4.6, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(x + 27, y + 9, 4.6, 0, Math.PI * 2); ctx.fill();
+  // the great mossy body, and the hill of its back
+  ctx.fillStyle = '#31402a';
+  ctx.beginPath(); ctx.ellipse(x, y - 12 + heave * 0.3, 33, 21, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#3d4f31';
+  ctx.beginPath(); ctx.ellipse(x - dir * 4, y - 24 + heave * 0.3, 22, 12, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#5a7a3a'; // living moss on the old roof
+  ctx.beginPath(); ctx.ellipse(x - 10, y - 29 + heave * 0.3, 8, 3.6, 0.3, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(x + 9, y - 25 + heave * 0.3, 6, 3, -0.2, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#7fae5c';
+  ctx.beginPath(); ctx.arc(x - 16, y - 26 + heave * 0.3, 2, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(x + 15, y - 31 + heave * 0.3, 1.6, 0, Math.PI * 2); ctx.fill();
+  // the head is mostly brow, and the brow is mostly warning
+  ctx.fillStyle = '#2a3823';
+  ctx.beginPath(); ctx.ellipse(x + dir * 22, y - 16 + heave * 0.3, 11, 8.4, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#ffb347';
+  ctx.shadowColor = '#ff9a2e'; ctx.shadowBlur = 8;
+  ctx.beginPath(); ctx.arc(x + dir * 25, y - 17 + heave * 0.3, 1.9, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(x + dir * 18.6, y - 17.4 + heave * 0.3, 1.6, 0, Math.PI * 2); ctx.fill();
+  ctx.shadowBlur = 0;
+  if (sh.flash > 0) {
+    ctx.globalAlpha = Math.min(1, sh.flash * 4.5);
+    ctx.fillStyle = '#fff3c4';
+    ctx.beginPath(); ctx.ellipse(x, y - 13, 33, 21, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = Math.max(0, Math.min(1, sh.fade));
+  }
+  ctx.restore();
+}
+
+// ---------------- the Lost Ones, in person -----------------------------------
+// One painter per lost soul, hostile or won-over; a wavering one kneels,
+// and a converted one walks in a small dawn of her own colour.
+function drawLostFigure(ctx, S, fig, cam) {
+  const def = fig.def;
+  const x = fig.x - cam.x, y = fig.y - cam.y;
+  const dir = fig.dir >= 0 ? 1 : -1;
+  const kneel = fig.state === 'wavering';
+  const ky = kneel ? 7 : 0; // kneeling costs a figure seven pixels of pride
+  const bob = kneel ? 0 : Math.sin(S.time * 1.9 + fig.phase) * 0.8;
+  if (fig.state === 'ally') { // an ally's small dawn
+    const glow = ctx.createRadialGradient(x, y - 8, 2, x, y - 8, 30);
+    glow.addColorStop(0, def.color + '3d');
+    glow.addColorStop(1, def.color + '00');
+    ctx.fillStyle = glow;
+    ctx.beginPath(); ctx.arc(x, y - 8, 30, 0, Math.PI * 2); ctx.fill();
+  }
+  shadow(ctx, x, y + 11, 13, 4.4);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(dir, 1);
+  ctx.translate(-x, -y);
+  if (def.id === 'mireille') drawMireille(ctx, S, x, y, ky, bob, kneel);
+  else if (def.id === 'nerissa') drawNerissa(ctx, S, x, y, ky, bob, kneel);
+  else drawLilith(ctx, S, x, y, ky, bob, kneel);
+  ctx.restore();
+  if (fig.flash > 0) { // a bolt's kiss, as with the shades
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, fig.flash * 4);
+    ctx.fillStyle = '#fff3c4';
+    ctx.beginPath(); ctx.ellipse(x, y - 14 + ky, 13, 20, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+  // the active hunter wears her strength openly, and her name above it
+  if (S.lostActive === fig) {
+    const w = 58, bx = x - w / 2, by = y - 62 + ky;
+    ctx.font = 'bold 9.5px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(8,8,10,0.55)';
+    ctx.fillText(def.name.toUpperCase(), x + 1, by - 3);
+    ctx.fillStyle = kneel ? '#ffe9a8' : '#f5f0dc';
+    ctx.fillText(def.name.toUpperCase(), x, by - 4);
+    rr(ctx, bx, by, w, 5.5, 2.7);
+    ctx.fillStyle = 'rgba(8,10,14,0.66)'; ctx.fill();
+    const frac = Math.max(0, fig.hp / fig.maxHp);
+    if (frac > 0) {
+      rr(ctx, bx + 1, by + 1, (w - 2) * frac, 3.5, 1.7);
+      ctx.fillStyle = kneel ? '#ffd23d' : def.color; ctx.fill();
+    }
+    ctx.textAlign = 'left';
+    if (kneel) { // the universal symbol for "well? say something"
+      rr(ctx, x + 14, y - 58 + ky, 22, 16, 6);
+      ctx.fillStyle = 'rgba(245,240,220,0.92)'; ctx.fill();
+      ctx.fillStyle = '#2c3036';
+      ctx.font = 'bold 11px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('…', x + 25, y - 46 + ky);
+      ctx.textAlign = 'left';
+    }
+  }
+}
+
+// Mireille, the Blood-Elf Huntress: crimson hood, crimson hair, pointed
+// ears, and a bow that has never once been decorative.
+function drawMireille(ctx, S, x, y, ky, bob, kneel) {
+  // the long crimson hair, behind everything
+  ctx.fillStyle = '#8e1f2c';
+  ctx.beginPath();
+  ctx.moveTo(x - 6, y - 24 + ky); ctx.quadraticCurveTo(x - 9, y - 6 + ky, x - 7, y + 8);
+  ctx.lineTo(x + 7, y + 8); ctx.quadraticCurveTo(x + 9, y - 6 + ky, x + 6, y - 24 + ky);
+  ctx.closePath(); ctx.fill();
+  // cloak and dress, huntress-cut
+  ctx.fillStyle = '#a52a30';
+  ctx.beginPath();
+  ctx.moveTo(x - 6.4, y - 14 + ky - bob); ctx.lineTo(x + 6.4, y - 14 + ky - bob);
+  ctx.lineTo(x + 9.4, y + 10); ctx.lineTo(x - 9.4, y + 10);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#7c1d24';
+  ctx.beginPath();
+  ctx.moveTo(x - 6.4, y - 14 + ky - bob); ctx.lineTo(x + 6.4, y - 14 + ky - bob);
+  ctx.lineTo(x + 4.6, y - 4 + ky); ctx.lineTo(x - 4.6, y - 4 + ky);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#d8b25c'; ctx.lineWidth = 1.5; // a belt of old gold
+  ctx.beginPath(); ctx.moveTo(x - 5.2, y - 5 + ky); ctx.lineTo(x + 5.2, y - 5 + ky); ctx.stroke();
+  // face, elven-pale, with the ears to prove the bloodline
+  ctx.fillStyle = '#f0d7c8';
+  ctx.beginPath(); ctx.arc(x, y - 19 + ky - bob, 5.6, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#f0d7c8';
+  ctx.beginPath(); ctx.moveTo(x - 5, y - 21 + ky); ctx.lineTo(x - 9.6, y - 24.5 + ky); ctx.lineTo(x - 4.6, y - 17.6 + ky); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(x + 5, y - 21 + ky); ctx.lineTo(x + 9.6, y - 24.5 + ky); ctx.lineTo(x + 4.6, y - 17.6 + ky); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#8e1f2c'; // the hood's shadow and the hair's front fall
+  ctx.beginPath(); ctx.arc(x, y - 21 + ky - bob, 6, Math.PI * 1.02, Math.PI * 1.98); ctx.fill();
+  ctx.fillStyle = '#5d1420';
+  ctx.beginPath(); ctx.arc(x, y - 24.5 + ky - bob, 3.4, 0, Math.PI * 2); ctx.fill(); // the hood, thrown back
+  ctx.fillStyle = kneel ? '#5d1420' : '#2c1420'; // eyes: shut in defeat, sharp in the hunt
+  if (kneel) {
+    ctx.fillRect(x - 3.4, y - 18.4 + ky, 2.2, 1);
+    ctx.fillRect(x + 1.4, y - 18.4 + ky, 2.2, 1);
+  } else {
+    ctx.fillRect(x - 3.2, y - 19.4 + ky, 1.9, 2.2);
+    ctx.fillRect(x + 1.5, y - 19.4 + ky, 1.9, 2.2);
+  }
+  // the bow: raised in the hunt, grounded in defeat
+  ctx.strokeStyle = '#4c3220'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+  if (kneel) {
+    ctx.beginPath(); ctx.moveTo(x + 12, y - 2); ctx.lineTo(x + 13.4, y + 11); ctx.stroke();
+    ctx.strokeStyle = 'rgba(230,230,220,0.6)'; ctx.lineWidth = 0.9;
+    ctx.beginPath(); ctx.moveTo(x + 12, y - 2); ctx.lineTo(x + 13.4, y + 11); ctx.stroke();
+  } else {
+    const bx = x + 13, by = y - 10 + ky - bob;
+    ctx.beginPath(); ctx.arc(bx, by, 11, -1.15, 1.15); ctx.stroke();
+    ctx.strokeStyle = 'rgba(230,230,220,0.75)'; ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(bx + Math.cos(-1.15) * 11, by + Math.sin(-1.15) * 11);
+    ctx.lineTo(bx + Math.cos(1.15) * 11, by + Math.sin(1.15) * 11);
+    ctx.stroke();
+    ctx.strokeStyle = '#e8c39a'; ctx.lineWidth = 2.6; // her bow arm
+    ctx.beginPath(); ctx.moveTo(x + 5.6, y - 11 + ky); ctx.lineTo(bx - 2, by + 2); ctx.stroke();
+  }
+  // a quiver's fletching over her shoulder
+  ctx.fillStyle = '#e0564b';
+  ctx.beginPath(); ctx.moveTo(x - 8.4, y - 16 + ky); ctx.lineTo(x - 11, y - 20 + ky); ctx.lineTo(x - 6.8, y - 19 + ky); ctx.closePath(); ctx.fill();
+}
+
+// Nerissa, the Deep-Sea Siren: hair like a tide coming in, finned ears, and
+// a gown that finishes in water rather than cloth. She hovers; the fen and
+// the pond are the same country to her.
+function drawNerissa(ctx, S, x, y, ky, bob, kneel) {
+  const hover = kneel ? 0 : Math.sin(S.time * 2.2 + 1) * 1.6;
+  const yy = y + ky + hover * 0.4;
+  // the water remembers her passing
+  ctx.fillStyle = 'rgba(95,198,192,0.20)';
+  ctx.beginPath(); ctx.ellipse(x, y + 10, 15, 4, 0, 0, Math.PI * 2); ctx.fill();
+  // the long tide of her hair
+  ctx.fillStyle = '#1f6e6a';
+  ctx.beginPath();
+  ctx.moveTo(x - 6.4, yy - 24); ctx.quadraticCurveTo(x - 10, yy - 4, x - 7.4, yy + 9);
+  ctx.quadraticCurveTo(x, yy + 12, x + 7.4, yy + 9);
+  ctx.quadraticCurveTo(x + 10, yy - 4, x + 6.4, yy - 24);
+  ctx.closePath(); ctx.fill();
+  // the gown that finishes in a tail-fin of sea silk
+  ctx.fillStyle = '#2b8a84';
+  ctx.beginPath();
+  ctx.moveTo(x - 5.6, yy - 13); ctx.lineTo(x + 5.6, yy - 13);
+  ctx.quadraticCurveTo(x + 4.4, yy + 2, x + 8.6, yy + 9 + Math.sin(S.time * 2.6) * 1.2);
+  ctx.quadraticCurveTo(x, yy + 6, x - 8.6, yy + 9 - Math.sin(S.time * 2.6) * 1.2);
+  ctx.quadraticCurveTo(x - 4.4, yy + 2, x - 5.6, yy - 13);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#5fc6c0';
+  ctx.beginPath();
+  ctx.moveTo(x - 5.6, yy - 13); ctx.lineTo(x + 5.6, yy - 13);
+  ctx.lineTo(x + 3.4, yy - 5); ctx.lineTo(x - 3.4, yy - 5);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#d8b25c'; // a drowned court's worth of gold at her throat
+  ctx.beginPath(); ctx.arc(x, yy - 11.4, 1.8, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(x - 3.4, yy - 12.4, 1.2, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(x + 3.4, yy - 12.4, 1.2, 0, Math.PI * 2); ctx.fill();
+  // face, and the fins that hear the deep
+  ctx.fillStyle = '#e9d9c9';
+  ctx.beginPath(); ctx.arc(x, yy - 19, 5.6, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(95,198,192,0.85)';
+  for (const sgn of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(x + sgn * 4.6, yy - 20.4);
+    ctx.lineTo(x + sgn * 10.6, yy - 23.4);
+    ctx.lineTo(x + sgn * 9.4, yy - 18.6);
+    ctx.lineTo(x + sgn * 10.2, yy - 15.8);
+    ctx.lineTo(x + sgn * 4.8, yy - 16.8);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.fillStyle = '#2b8a84'; // hair over the brow, wet and shining
+  ctx.beginPath(); ctx.arc(x, yy - 21, 6, Math.PI * 1.02, Math.PI * 1.98); ctx.fill();
+  ctx.fillStyle = '#ffd98a'; // a small shell, worn like a crown she found
+  ctx.beginPath(); ctx.arc(x - 4.4, yy - 24.6, 2, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = kneel ? '#3a4a4a' : '#17323a';
+  if (kneel) {
+    ctx.fillRect(x - 3.4, yy - 18.2, 2.2, 1);
+    ctx.fillRect(x + 1.4, yy - 18.2, 2.2, 1);
+  } else {
+    ctx.fillRect(x - 3.2, yy - 19.2, 1.9, 2.2);
+    ctx.fillRect(x + 1.5, yy - 19.2, 1.9, 2.2);
+  }
+}
+
+// Lilith, the Ember Imp: four feet of horns, twin-tails and grievance, with
+// wings too small for her ambitions and a tail that gives her away.
+function drawLilith(ctx, S, x, y, ky, bob, kneel) {
+  const yy = y + ky * 0.7;
+  ctx.save();
+  ctx.translate(x, yy + 8);
+  ctx.scale(0.84, 0.84);
+  ctx.translate(-x, -(yy + 8));
+  // the spade tail, lashing with feeling
+  const lash = Math.sin(S.time * 3.4) * 2.4;
+  ctx.strokeStyle = '#3a2430'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x - 6, yy + 4); ctx.quadraticCurveTo(x - 13, yy + 2, x - 12 + lash, yy - 5);
+  ctx.stroke();
+  ctx.fillStyle = '#3a2430';
+  ctx.save();
+  ctx.translate(x - 12 + lash, yy - 6); ctx.rotate(0.5 + lash * 0.05);
+  ctx.beginPath();
+  ctx.moveTo(0, 3); ctx.lineTo(-3.4, -2); ctx.quadraticCurveTo(0, -0.6, 0, -3.6);
+  ctx.quadraticCurveTo(0, -0.6, 3.4, -2); ctx.closePath(); ctx.fill();
+  ctx.restore();
+  // small bat wings, beating at hummingbird ambition
+  const flap = kneel ? 0.15 : Math.sin(S.time * 17) * 0.3;
+  ctx.fillStyle = 'rgba(58,36,48,0.9)';
+  for (const sgn of [-1, 1]) {
+    ctx.save();
+    ctx.translate(x + sgn * 5, yy - 9);
+    ctx.rotate(sgn * (0.5 + flap));
+    ctx.beginPath();
+    ctx.moveTo(0, 0); ctx.lineTo(sgn * 11, -3.4); ctx.lineTo(sgn * 8.6, 2.4); ctx.lineTo(sgn * 4.6, 0.6); ctx.lineTo(sgn * 3, 3.4);
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+  // twin-tails of ember-orange, tied with grievance and ribbon
+  ctx.fillStyle = '#e06a1f';
+  for (const sgn of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(x + sgn * 4.6, yy - 21);
+    ctx.quadraticCurveTo(x + sgn * 11, yy - 14, x + sgn * 9.6, yy - 2 + Math.sin(S.time * 2.4 + sgn) * 1.2);
+    ctx.quadraticCurveTo(x + sgn * 5.6, yy - 4, x + sgn * 4.8, yy - 12);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#2c2430';
+    ctx.beginPath(); ctx.arc(x + sgn * 5.2, yy - 19.6, 1.8, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#e06a1f';
+  }
+  // the little dress, ember-trimmed and entirely too grand for her
+  ctx.fillStyle = '#3a2430';
+  ctx.beginPath();
+  ctx.moveTo(x - 5.6, yy - 12); ctx.lineTo(x + 5.6, yy - 12);
+  ctx.lineTo(x + 8.6, yy + 7); ctx.lineTo(x - 8.6, yy + 7);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#f08a3d'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(x - 7.8, yy + 5.8); ctx.lineTo(x + 7.8, yy + 5.8); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x - 5.2, yy - 11.6); ctx.lineTo(x + 5.2, yy - 11.6); ctx.stroke();
+  // face, and the horns she is proudest of
+  ctx.fillStyle = '#f2cfae';
+  ctx.beginPath(); ctx.arc(x, yy - 17, 5.8, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#2c2430';
+  for (const sgn of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(x + sgn * 3.4, yy - 21.4);
+    ctx.quadraticCurveTo(x + sgn * 5.4, yy - 26, x + sgn * 7.6, yy - 26.8);
+    ctx.quadraticCurveTo(x + sgn * 5.2, yy - 22.6, x + sgn * 5.4, yy - 20.4);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.fillStyle = '#e06a1f'; // fringe
+  ctx.beginPath(); ctx.arc(x, yy - 19.4, 6, Math.PI * 1.05, Math.PI * 1.95); ctx.fill();
+  ctx.fillStyle = kneel ? '#4a2c1a' : '#7a1f1f'; // eyes: amber, and full of plans
+  if (kneel) {
+    ctx.fillRect(x - 3.6, yy - 16.4, 2.3, 1);
+    ctx.fillRect(x + 1.5, yy - 16.4, 2.3, 1);
+  } else {
+    ctx.beginPath(); ctx.arc(x - 2.4, yy - 17, 1.2, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x + 2.4, yy - 17, 1.2, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff3c4'; // one small fang, deployed when grinning
+    ctx.fillRect(x + 1.2, yy - 13.8, 1.4, 1.8);
+  }
+  ctx.restore();
+}
+
+// What the night throws back: shadow bolts (violet, and colder than they
+// look) and ember bombs, whose landing-ring fills with warning.
+function drawProjectiles(ctx, S, cam) {
+  for (const pr of S.projectiles || []) {
+    if (pr.kind === 'shadow') {
+      const x = pr.x - cam.x, y = pr.y - cam.y;
+      const glow = ctx.createRadialGradient(x, y, 1, x, y, 14);
+      glow.addColorStop(0, 'rgba(138,127,214,0.55)');
+      glow.addColorStop(1, 'rgba(138,127,214,0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath(); ctx.arc(x, y, 14, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#2c2450';
+      ctx.beginPath(); ctx.arc(x, y, 4.6, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#b9aef0';
+      ctx.beginPath(); ctx.arc(x - 1.2, y - 1.2, 1.8, 0, Math.PI * 2); ctx.fill();
+    } else { // a bomb: polite enough to announce where it will bloom
+      const x = pr.x - cam.x, y = pr.y - cam.y;
+      if (pr.state === 'armed') {
+        const k = 1 - Math.max(0, pr.fuse) / 0.7;
+        ctx.fillStyle = `rgba(240,110,50,${(0.10 + k * 0.16).toFixed(3)})`;
+        ctx.beginPath(); ctx.arc(x, y, 48, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = `rgba(255,150,70,${(0.45 + k * 0.5).toFixed(3)})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(x, y, 48, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,220,160,0.8)';
+        ctx.beginPath(); ctx.arc(x, y, 48 * k, 0, Math.PI * 2); ctx.stroke();
+      }
+      const glow = ctx.createRadialGradient(x, y, 1, x, y, 13);
+      glow.addColorStop(0, 'rgba(255,170,80,0.6)');
+      glow.addColorStop(1, 'rgba(255,170,80,0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath(); ctx.arc(x, y, 13, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#f08a3d';
+      ctx.beginPath(); ctx.arc(x, y, 4.2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fff3c4';
+      ctx.beginPath(); ctx.arc(x, y, 1.8, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+}
+
 function drawParticles(ctx, S, cam) {
   for (const pt of S.particles) {
     const a = Math.max(0, pt.life / pt.maxLife);
@@ -1802,9 +2765,18 @@ function drawGhost(ctx, S, cam) {
 
 function lightList(S) {
   const fm = S.fireMul ?? 1; // rain shrinks every fire's reach
-  const out = [{ x: S.player.x, y: S.player.y - 4, r: LIGHT.lantern * (S.charm ? 1.25 : 1), s: 0.96, warm: [255, 205, 115] }];
+  // the keeper's lantern: the Charm's quarter more, and the Moonveil's
+  // silver widening after dark — the same sum main.js walks shades by
+  const lanternOut = LIGHT.lantern * (S.charm ? 1.25 : 1) * (S.moonveil && isNightTod(S.tod) ? 1.15 : 1);
+  const out = [{ x: S.player.x, y: S.player.y - 4, r: lanternOut, s: 0.96, warm: [255, 205, 115] }];
   const bz = S.world.pavilion.brazier; // the court's brazier, burning always
   out.push({ x: bz.x, y: bz.y - 8, r: 122 * fm, s: 0.95, warm: [255, 170, 80] });
+  if (isNightTod(S.tod)) { // the moon altar wakes with its priestess: a cool silver breathing
+    const al = S.world.moonAltar;
+    out.push({ x: al.x, y: al.y - 12, r: 52, s: 0.5, warm: [198, 202, 255] });
+    const kl = S.world.kaelithStall.lantern; // and the night merchant's violet lamp
+    out.push({ x: kl.x, y: kl.y, r: 60, s: 0.6, warm: [170, 146, 255] });
+  }
   { // the shrine's stone lantern: a cool, steady light at every hour
     const sl = S.world.shrine.lantern;
     out.push({ x: sl.x, y: sl.y - 14, r: 72, s: 0.6, warm: [190, 214, 255] });
@@ -1816,6 +2788,7 @@ function lightList(S) {
     out.push({ x: bp.x + 12, y: bp.y - 2, r: 48, s: 0.5, warm: [190, 210, 255] });
   }
   if (S.pip) out.push({ x: S.pip.x, y: S.pip.y, r: 42, s: 0.55, warm: [205, 238, 170] });
+  for (const a of S.allies || []) out.push({ x: a.x, y: a.y - 6, r: 40, s: 0.5, warm: [255, 200, 140] }); // the won-over carry their own small dawns
   for (const b of S.bolts || []) out.push({ x: b.x, y: b.y, r: 46, s: 0.8, warm: [255, 220, 140] });
   if (S.surge) out.push({ x: S.player.x, y: S.player.y - 4, r: Math.max(20, S.surge.r), s: 0.85, warm: [255, 214, 130] });
   for (const st of S.structures) {
@@ -1943,7 +2916,7 @@ function drawMinimap(ctx, S) {
     ctx.fillStyle = '#ffd23d';
     ctx.beginPath(); ctx.arc(x, y, 2.2, 0, Math.PI * 2); ctx.fill();
   }
-  // the tablets: three small grey certainties
+  // the tablets: small grey certainties, six of them now
   ctx.fillStyle = '#9aa0a8';
   for (const t of S.world.tablets) {
     ctx.beginPath(); ctx.arc(MX + t.x * sx, MY + t.y * sy, 1.8, 0, Math.PI * 2); ctx.fill();
@@ -1961,6 +2934,13 @@ function drawMinimap(ctx, S) {
   if (bramAbout(S)) { const bp = bramXY(S); npcDot(bp.x, bp.y, '#dfe9f5'); }
   { const yp = yukiXY(S); npcDot(yp.x, yp.y, '#bcd8f5'); } // the shrine keeps all hours
   if (sallyAbout(S)) { const sp = sallyXY(S); npcDot(sp.x, sp.y, '#f0a35e'); }
+  if (lunaraAbout(S)) { const lp = lunaraXY(S); npcDot(lp.x, lp.y, '#cfc8f2'); } // silver, by night
+  if (sylvarisAbout(S)) { const rp = sylvarisXY(S); npcDot(rp.x, rp.y, '#7fbf5a'); } // ranger green, by day
+  if (kaelithAbout(S)) { const kp = kaelithXY(S); npcDot(kp.x, kp.y, '#9a86e0'); } // violet, by night
+  if (aureliaAbout(S)) { const ap = aureliaXY(S); npcDot(ap.x, ap.y, '#a8d8f0'); } // sky, by morning
+  // the won-over walk with the keeper; the one still hunting is marked too
+  for (const a of S.allies || []) npcDot(a.x, a.y, a.color);
+  if (S.lostActive) npcDot(S.lostActive.x, S.lostActive.y, S.lostActive.def.color);
   const px = MX + S.player.x * sx, py = MY + S.player.y * sy;
   ctx.fillStyle = '#10131a';
   ctx.beginPath(); ctx.arc(px, py, 3.6, 0, Math.PI * 2); ctx.fill();
@@ -1992,6 +2972,9 @@ function hintFor(S) {
   if (S.npc.questMoss === 'active') return 'Moss wants 3 berries for her pot';
   if (S.npc.questSera === 'active') return 'Something roasted, warm and sweet — for the Duchess';
   if (S.npc.questYuki === 'active') return 'Yuki of the frost shrine waits for 2 moonpetals';
+  if (S.npc.questLunara === 'active') return 'Lunara of the moon altar waits for 2 moonpetals — by night';
+  if (S.npc.questSylvaris === 'active') return `Sylvaris’s trial — shades felled by your Ember Bolt: ${Math.min(3, S.boltKills - S.npc.boltBase)} / 3`;
+  if (S.npc.questAurelia === 'active') return 'Aurelia of the ruined tower waits for a cup of Spirit Tea';
   if (S.npc.metSally && !S.npc.sallyTraded) return 'Sally in the dunes trades 3 stone for bottled dawn';
   if (tod < 0.44) {
     if (S.day === 1 && !S.npc.metMoss) return 'Someone tends a garden in the Hollow — find her';
@@ -2173,6 +3156,7 @@ function drawHUD(ctx, S) {
   if (S.mode === 'play' || S.mode === 'pause') {
     drawMinimap(ctx, S);
     drawHint(ctx, S);
+    drawStatusChips(ctx, S);
   }
 
   // inventory
@@ -2245,6 +3229,18 @@ function drawHUD(ctx, S) {
       ctx.fillStyle = '#fff6da'; ctx.fillRect(-2.6, -2.6, 5.2, 5.2);
       ctx.restore();
     }],
+    ['draught', S.inv.draught, (x, y) => {
+      ctx.fillStyle = '#9a86e0'; // Kaelith's bottling: violet, stoppered, faintly smug
+      ctx.fillRect(x - 5.4, y - 3, 10.8, 10);
+      ctx.fillStyle = '#b9aef0';
+      ctx.fillRect(x - 5.4, y - 3, 10.8, 3.4);
+      ctx.fillStyle = '#57497a';
+      ctx.fillRect(x - 2, y - 7.4, 4, 4.6);
+      ctx.fillStyle = '#d8b25c';
+      ctx.fillRect(x - 2.4, y - 9.2, 4.8, 2.2);
+      ctx.fillStyle = 'rgba(255,255,255,0.55)';
+      ctx.fillRect(x - 3.6, y - 1, 1.6, 6);
+    }],
   ];
   // what the Hollow has given back rides along: passives, icon and name only
   if (S.charm) items.push(['charm', null, (x, y) => {
@@ -2274,6 +3270,34 @@ function drawHUD(ctx, S) {
     ctx.fillStyle = '#eaf4ff';
     ctx.beginPath(); ctx.arc(x, y + 5.8, 1.7, 0, Math.PI * 2); ctx.fill();
   }]);
+  if (S.moonveil) items.push(['moonveil', null, (x, y) => {
+    ctx.fillStyle = '#e6d9a0'; // Lunara's crescent, small enough to wear
+    ctx.beginPath();
+    ctx.arc(x, y, 8, 0, Math.PI * 2);
+    ctx.arc(x + 3.2, y - 2, 6.4, 0, Math.PI * 2);
+    ctx.fill('evenodd');
+    ctx.fillStyle = '#b9aef0';
+    ctx.beginPath(); ctx.arc(x - 4.6, y + 4.6, 1.5, 0, Math.PI * 2); ctx.fill();
+  }]);
+  if (S.quiver) items.push(['quiver', null, (x, y) => {
+    ctx.save();
+    ctx.translate(x, y); ctx.rotate(0.3);
+    ctx.fillStyle = '#6e5133'; // Sylvaris's quiver, riding empty and ready
+    ctx.fillRect(-4.4, -4, 8.8, 13);
+    ctx.fillStyle = '#8f9a68';
+    ctx.beginPath(); ctx.moveTo(-2.6, -4); ctx.lineTo(-4.6, -9.4); ctx.lineTo(0, -6.4); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#e8e2d2';
+    ctx.beginPath(); ctx.moveTo(2.6, -4); ctx.lineTo(4.8, -9); ctx.lineTo(0.4, -6.6); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }]);
+  if (S.feather) items.push(['featherfall', null, (x, y) => {
+    ctx.fillStyle = '#faf6ea'; // one of Aurelia's feathers, kept
+    ctx.beginPath(); ctx.ellipse(x, y - 1, 4.2, 8.6, 0.35, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#e3b93c';
+    ctx.beginPath(); ctx.ellipse(x + 2.6, y + 4.6, 2.6, 3.6, 0.35, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#c9a86a'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(x - 2.8, y + 6.8); ctx.lineTo(x + 2.4, y - 8.6); ctx.stroke();
+  }]);
   const slotW = 62, totalW = slotW * items.length + 10;
   const ix = (VIEW_W - totalW) / 2, iy = VIEW_H - 66;
   rr(ctx, ix - 6, iy - 6, totalW + 12, 60, 10);
@@ -2299,22 +3323,27 @@ function drawHUD(ctx, S) {
   // hints
   ctx.font = '11.5px system-ui, sans-serif';
   ctx.fillStyle = 'rgba(245,240,220,0.55)';
-  ctx.fillText('WASD move · Shift sprint · E gather / talk · F eat / cook · Q Ember Bolt · Space Surge · X dawn glass · B build · P pause · M sound', 14, VIEW_H - 12);
+  ctx.fillText('WASD move · Shift sprint · E gather / talk · F eat / cook · Q Ember Bolt · Space Surge · X dawn glass · B build · C status · P pause · M sound', 14, VIEW_H - 12);
 
   // context prompt
   if (S.mode === 'play' && !S.buildMode) {
     let prompt = null;
     if (S.nearNpc) {
-      prompt = S.nearNpc.kind === 'moss' ? '[E] Talk to Moss'
+      prompt = S.nearNpc.kind === 'lost' ? `[E] Speak with ${S.lostActive ? S.lostActive.def.name : 'her'}`
+        : S.nearNpc.kind === 'moss' ? '[E] Talk to Moss'
         : S.nearNpc.kind === 'bram' ? '[E] Talk to Bram'
         : S.nearNpc.kind === 'sera' ? '[E] Talk to Seraphine'
         : S.nearNpc.kind === 'yuki' ? '[E] Talk to Yuki'
         : S.nearNpc.kind === 'sally' ? '[E] Talk to Sally'
+        : S.nearNpc.kind === 'lunara' ? '[E] Talk to Lunara'
+        : S.nearNpc.kind === 'sylvaris' ? '[E] Talk to Sylvaris'
+        : S.nearNpc.kind === 'kaelith' ? '[E] Talk to Kaelith'
+        : S.nearNpc.kind === 'aurelia' ? '[E] Talk to Aurelia'
         : '[E] Read the tablet';
     }
     else if (S.nearFire && S.inv.berries > 0) prompt = '[F] Cook a berry at the fire';
     else if (S.target) prompt = `[E] ${S.target.kind === 'tree' ? 'Chop pine' : S.target.kind === 'rock' ? 'Mine rock' : 'Pick berries'}`;
-    else if (S.inv.roast > 0 || S.inv.berries > 0 || S.inv.moonpetal > 0 || S.inv.cake > 0 || S.inv.tea > 0) prompt = '[F] Eat';
+    else if (S.inv.roast > 0 || S.inv.berries > 0 || S.inv.moonpetal > 0 || S.inv.cake > 0 || S.inv.tea > 0 || S.inv.draught > 0) prompt = '[F] Eat';
     if (prompt) {
       ctx.font = 'bold 14px system-ui, sans-serif';
       const w = ctx.measureText(prompt).width + 22;
@@ -2426,9 +3455,10 @@ function drawTitle(ctx, S) {
     'Q — Ember Bolt (25 Emberlight, drunk from firelight)',
     'X — Sunshard Glass: call the dawn early (night only)',
     'Space — Lantern Surge (60) — an old art the Tablets teach',
+    'C — the keeper’s status: bars, blessings, companions, errands',
     'P / Esc — pause      M — sound on/off      R — restart after the end',
   ];
-  controls.forEach((c, i) => ctx.fillText(c, VIEW_W / 2, 346 + i * 18));
+  controls.forEach((c, i) => ctx.fillText(c, VIEW_W / 2, 348 + i * 16));
 
   const pulse = 0.65 + Math.sin(S.time * 3.2) * 0.35;
   ctx.globalAlpha = pulse;
@@ -2586,5 +3616,249 @@ function drawDialogue(ctx, S) {
   ctx.textAlign = 'right';
   ctx.fillText('E ▸', bx + bw - 16, by + bh - 13);
   ctx.globalAlpha = 1;
+  ctx.textAlign = 'left';
+}
+
+// ---------------- the keeper's condition, worn openly ------------------------
+// Small chips under the minimap: one per active status, a glyph in its
+// colour and the time it has left. The panel (below) tells the whole story.
+function drawStatusGlyph(ctx, id, x, y, color) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 1.7; ctx.lineCap = 'round';
+  if (id === 'warmth') { // a small flame
+    ctx.beginPath();
+    ctx.moveTo(0, 6); ctx.quadraticCurveTo(-4.6, 1, -2.2, -3);
+    ctx.quadraticCurveTo(-0.8, -5.4, 0, -7); ctx.quadraticCurveTo(1, -5, 2.4, -2.8);
+    ctx.quadraticCurveTo(4.6, 1, 0, 6); ctx.fill();
+  } else if (id === 'tea') { // a cup
+    ctx.beginPath();
+    ctx.moveTo(-5, -2.4); ctx.lineTo(5, -2.4); ctx.lineTo(3.8, 3.6); ctx.lineTo(-3.8, 3.6);
+    ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.arc(6.4, -0.4, 2, -1.1, 1.1); ctx.stroke();
+  } else if (id === 'wellfed') { // a leaf
+    ctx.beginPath(); ctx.ellipse(0, 0, 5.6, 3.2, -0.6, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(8,10,14,0.5)'; ctx.lineWidth = 1.1;
+    ctx.beginPath(); ctx.moveTo(-4.4, 2.6); ctx.lineTo(4.4, -2.6); ctx.stroke();
+  } else if (id === 'chilled' || id === 'chilling') { // a snowflake
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * -5.4, Math.sin(a) * -5.4);
+      ctx.lineTo(Math.cos(a) * 5.4, Math.sin(a) * 5.4);
+      ctx.stroke();
+    }
+  } else if (id === 'drenched') { // a droplet
+    ctx.beginPath();
+    ctx.moveTo(0, -6.4); ctx.quadraticCurveTo(4.8, 0.4, 3.4, 3.2);
+    ctx.quadraticCurveTo(1.6, 6, 0, 6); ctx.quadraticCurveTo(-1.6, 6, -3.4, 3.2);
+    ctx.quadraticCurveTo(-4.8, 0.4, 0, -6.4); ctx.fill();
+  } else if (id === 'gloom') { // a crescent, eating its own light
+    ctx.beginPath(); ctx.arc(0, 0, 5.2, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(8,10,14,0.88)';
+    ctx.beginPath(); ctx.arc(2.2, -1.4, 4.2, 0, Math.PI * 2); ctx.fill();
+  } else if (id === 'song') { // a note, holding the feet
+    ctx.beginPath(); ctx.ellipse(-1.8, 3.4, 2.8, 2, -0.3, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(0.8, 3); ctx.lineTo(0.8, -5.4); ctx.lineTo(4.6, -3.8); ctx.lineTo(4.6, -1); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0.8, -5.4); ctx.lineTo(4.6, -3.8); ctx.stroke();
+  } else if (id === 'nightsight') { // an eye, opened wider than the dark allows
+    ctx.beginPath();
+    ctx.moveTo(-6, 0); ctx.quadraticCurveTo(0, -6.4, 6, 0); ctx.quadraticCurveTo(0, 6.4, -6, 0);
+    ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 0, 2.5, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawStatusChips(ctx, S) {
+  const list = S.statusList || [];
+  if (!list.length) return;
+  let x = 14;
+  const y = 206; // beneath the minimap, in the quiet margin
+  ctx.font = 'bold 8.5px system-ui, sans-serif';
+  for (const st of list.slice(0, 6)) {
+    const timed = /^\d+s$|%/.test(st.remain);
+    const tw = timed ? ctx.measureText(st.remain).width + 5 : 0;
+    const w = 24 + tw;
+    rr(ctx, x, y, w, 22, 6);
+    ctx.fillStyle = 'rgba(6,8,12,0.55)'; ctx.fill();
+    ctx.strokeStyle = st.color; ctx.lineWidth = 1; ctx.globalAlpha = 0.65; ctx.stroke(); ctx.globalAlpha = 1;
+    drawStatusGlyph(ctx, st.id, x + 12, y + 11, st.color);
+    if (timed) {
+      ctx.fillStyle = 'rgba(245,240,220,0.9)';
+      ctx.fillText(st.remain, x + 23, y + 14.5);
+    }
+    x += w + 5;
+  }
+}
+
+// ---------------- the character status panel (C) -----------------------------
+// The keeper's whole ledger on one page: bars, blessings, companions and
+// errands. The world waits behind it — opening the panel pauses the run.
+function drawStatusPanel(ctx, S) {
+  const p = S.player;
+  const W = 672, H = 500, X = (VIEW_W - W) / 2, Y = (VIEW_H - H) / 2;
+  ctx.fillStyle = 'rgba(4,5,9,0.5)';
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  rr(ctx, X, Y, W, H, 14);
+  ctx.fillStyle = 'rgba(9,11,18,0.96)'; ctx.fill();
+  ctx.strokeStyle = 'rgba(216,178,92,0.5)'; ctx.lineWidth = 1.4; ctx.stroke();
+  rr(ctx, X + 5, Y + 5, W - 10, H - 10, 10);
+  ctx.strokeStyle = 'rgba(255,255,255,0.10)'; ctx.lineWidth = 1; ctx.stroke();
+
+  ctx.textAlign = 'center';
+  try { ctx.letterSpacing = '4px'; } catch { /* older engines: no harm done */ }
+  ctx.font = 'bold 21px Georgia, serif';
+  ctx.fillStyle = '#f7e8bd';
+  ctx.fillText('KEEPER OF THE HOLLOW', VIEW_W / 2, Y + 38);
+  try { ctx.letterSpacing = '0px'; } catch { /* as above */ }
+  ctx.font = '12.5px system-ui, sans-serif';
+  ctx.fillStyle = 'rgba(245,240,220,0.8)';
+  const moon = bloodMoon(S) && isNightTod(S.tod) ? ' · BLOOD MOON' : '';
+  ctx.fillText(
+    `Day ${S.day} · ${clockText(S.tod)} ${phaseName(S.tod)} · ${BIOME_NAMES[S.biome] || 'Emberwood'} · ${WEATHER_NAMES[S.weather] || 'Clear'}${moon}`,
+    VIEW_W / 2, Y + 60);
+  ctx.textAlign = 'left';
+  ctx.strokeStyle = 'rgba(216,178,92,0.35)';
+  ctx.beginPath(); ctx.moveTo(X + 26, Y + 72); ctx.lineTo(X + W - 26, Y + 72); ctx.stroke();
+
+  const LX = X + 28, LW = 292; // left column: the keeper and their blessings
+  const RX = X + 352, RW = W - 352 - 28; // right: effects upon them, and errands
+  let ly = Y + 88;
+  bar(ctx, LX, ly, LW, 15, p.hp / 100, '#d64545', `HEALTH ${Math.ceil(p.hp)} / 100`);
+  bar(ctx, LX, ly + 21, LW, 15, p.hunger / 100, '#e8a33d', `HUNGER ${Math.ceil(p.hunger)} / 100`);
+  bar(ctx, LX, ly + 42, LW, 15, (S.ember || 0) / EMBER_MAX, '#7fb2e0', `EMBERLIGHT ${Math.floor(S.ember || 0)} / ${EMBER_MAX}`);
+  ly += 72;
+  ctx.font = '13px system-ui, sans-serif';
+  ctx.fillStyle = '#f5f0dc';
+  ctx.fillText(`Ember Shards  ${S.shards} / 3`, LX, ly);
+  ctx.fillStyle = 'rgba(245,240,220,0.75)';
+  ctx.fillText(`Days survived  ${Math.max(0, S.day - 1)}`, LX + 158, ly);
+  ly += 19;
+  ctx.fillText(S.surgeUnlocked
+    ? 'Lantern Surge  learned — Space, while it lasts'
+    : `Lantern Surge  sleeping — the Tablets teach it (${S.tabletsRead.filter(Boolean).length}/3 read)`, LX, ly);
+  ly += 26;
+
+  const section = (x, y, title) => {
+    ctx.font = 'bold 11px system-ui, sans-serif';
+    try { ctx.letterSpacing = '2.5px'; } catch { /* as above */ }
+    ctx.fillStyle = '#d8b25c';
+    ctx.fillText(title, x, y);
+    try { ctx.letterSpacing = '0px'; } catch { /* as above */ }
+    ctx.strokeStyle = 'rgba(216,178,92,0.25)';
+    ctx.beginPath(); ctx.moveTo(x, y + 5); ctx.lineTo(x + (x === LX ? LW : RW), y + 5); ctx.stroke();
+    return y + 20;
+  };
+
+  ly = section(LX, ly, 'BLESSINGS OF THE HOLLOW');
+  const passives = [
+    { owned: S.charm, name: 'Ember Charm', color: '#ffb347', desc: 'Lantern light +25% — Moss’s gift' },
+    { owned: S.brooch, name: 'Starlight Brooch', color: '#dff2ff', desc: 'Points to the nearest shard — the Duchess’s favour' },
+    { owned: S.frostbell, name: 'Frostbell', color: '#bcd8f5', desc: 'Shades in your light move 25% slower — Yuki’s bell' },
+    { owned: S.moonveil, name: 'Moonveil Charm', color: '#c9bff0', desc: 'At night, lantern light +15% — Lunara’s veil' },
+    { owned: S.quiver, name: 'Ranger’s Quiver', color: '#8fce62', desc: 'Ember Bolt costs 15 Emberlight — Sylvaris’s quiver' },
+    { owned: S.feather, name: 'Featherfall Charm', color: '#faf0d8', desc: 'Movement +10% — Aurelia’s lesson in wind' },
+  ];
+  for (const ps of passives) {
+    ctx.save();
+    ctx.translate(LX + 8, ly - 3.5); ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = ps.owned ? ps.color : 'rgba(140,148,160,0.3)';
+    ctx.fillRect(-4.4, -4.4, 8.8, 8.8);
+    ctx.restore();
+    ctx.font = 'bold 12.5px system-ui, sans-serif';
+    ctx.fillStyle = ps.owned ? '#f5f0dc' : 'rgba(200,206,216,0.45)';
+    ctx.fillText(ps.name, LX + 22, ly);
+    ctx.font = '11px system-ui, sans-serif';
+    ctx.fillStyle = ps.owned ? 'rgba(245,240,220,0.65)' : 'rgba(200,206,216,0.35)';
+    ctx.fillText(ps.owned ? ps.desc : 'Not yet found', LX + 22, ly + 12.5);
+    ly += 25;
+  }
+  ly += 4;
+  ly = section(LX, ly, 'COMPANIONS');
+  ctx.font = '12.5px system-ui, sans-serif';
+  const companionRow = (name, color, state) => {
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.arc(LX + 7, ly - 4, 3.6, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#f5f0dc';
+    ctx.fillText(name, LX + 20, ly);
+    ctx.font = '11px system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(245,240,220,0.6)';
+    ctx.fillText(state, LX + 20 + ctx.measureText(name).width + 26, ly);
+    ctx.font = '12.5px system-ui, sans-serif';
+    ly += 19;
+  };
+  companionRow('Pip, the firefly sprite', '#d8f79a', S.pip ? 'Following — light, mischief, directions' : 'Not yet met — Bram keeps her, nights');
+  for (const def of LOST_ONES) {
+    const st = S.lostState[def.id];
+    const state = st === 'converted' ? 'Following — won with ' + def.giftLabel
+      : st === 'banished' ? 'Banished — gone from this Hollow'
+      : S.lostActive && S.lostActive.id === def.id
+        ? (S.lostActive.state === 'wavering' ? 'Wavering — kneeling, waiting on you' : 'Hunting you, tonight')
+        : 'Not yet met — she comes by night';
+    companionRow(`${def.name}, ${def.title.replace(/^the /, '')}`, def.color, state);
+  }
+
+  let ry = section(RX, Y + 88, 'ACTIVE EFFECTS');
+  const list = S.statusList || [];
+  if (!list.length) {
+    ctx.font = 'italic 12px Georgia, serif';
+    ctx.fillStyle = 'rgba(245,240,220,0.55)';
+    ctx.fillText('None — the Hollow is quiet in you, for now.', RX, ry);
+    ry += 20;
+  }
+  for (const st of list) {
+    rr(ctx, RX, ry - 10, 13, 13, 3.5);
+    ctx.fillStyle = st.color; ctx.fill();
+    ctx.font = 'bold 12.5px system-ui, sans-serif';
+    ctx.fillStyle = '#f5f0dc';
+    ctx.fillText(st.name, RX + 20, ry + 1);
+    ctx.font = '11px system-ui, sans-serif';
+    ctx.fillStyle = st.color;
+    const nw = ctx.measureText(st.name).width;
+    ctx.fillText(st.remain, RX + 26 + nw, ry + 1);
+    ctx.fillStyle = 'rgba(245,240,220,0.62)';
+    wrapText(ctx, st.desc, RX + 20, ry + 14, RW - 24, 13.5);
+    ry += 30;
+  }
+  ry += 6;
+  ry = section(RX, ry, 'ERRANDS OF THE HOLLOW');
+  ctx.font = '12px system-ui, sans-serif';
+  const n = S.npc;
+  const quests = [];
+  quests.push(!n.metMoss ? 'Moss of the garden — unmet, somewhere green'
+    : n.questMoss === 'active' ? `Moss’s pot — berries in hand: ${Math.min(S.inv.berries, 3)} / 3`
+    : n.questMoss === 'done' ? 'Moss’s stew — 2 wood a bowl, whenever' : 'Moss — met');
+  quests.push(!n.metSera ? 'The Duchess of the ruins — unmet; she keeps dusk hours'
+    : n.questSera === 'active' ? `A dish for the Duchess — ${S.inv.roast > 0 ? 'a roast, ready to present' : 'cook a berry at a campfire'}`
+    : 'The Duchess — tolerated, which is her word for fond');
+  quests.push(!n.metYuki ? 'Yuki of the frost shrine — unmet, far in the snow'
+    : n.questYuki === 'active' ? `Moonpetals for the shrine — in hand: ${Math.min(S.inv.moonpetal, 2)} / 2`
+    : 'The shrine brews — 1 moonpetal, one pot of tea');
+  quests.push(!n.metSally ? 'Sally of the dunes — unmet; bring stones'
+    : !n.sallyTraded ? `Sally’s bargain — stone in hand: ${Math.min(S.inv.stone, 3)} / 3`
+    : 'Sally’s cakes — 2 stone a slice, while stones last');
+  quests.push(!n.metLunara ? 'Lunara of the moon altar — unmet; she keeps the night'
+    : n.questLunara === 'active' ? `Moonpetals for the altar — in hand: ${Math.min(S.inv.moonpetal, 2)} / 2`
+    : 'The Moonveil — your lantern wears the moon');
+  quests.push(!n.metSylvaris ? 'Sylvaris of the wood — unmet, somewhere in Emberwood'
+    : n.questSylvaris === 'active' ? `The ranger’s trial — bolt-felled: ${Math.min(3, S.boltKills - n.boltBase)} / 3`
+    : 'The Ranger’s Quiver — your bolts fly cheaper');
+  quests.push(!n.metAurelia ? 'Aurelia of the ruined tower — unmet; dawn hours'
+    : n.questAurelia === 'active' ? `Tea for the tower — ${S.inv.tea > 0 ? 'a cup, ready to carry up' : 'Yuki brews it, for a moonpetal'}`
+    : 'Featherfall — walk like you mean to fly');
+  quests.push(`Keeper’s Tablets — read ${S.tabletsRead.filter(Boolean).length} / 6`);
+  quests.push(S.shards >= 3 ? 'The beacon waits — carry the shards home' : `Ember Shards — gathered ${S.shards} / 3`);
+  for (const q of quests) {
+    ctx.fillStyle = 'rgba(216,178,92,0.85)';
+    ctx.fillText('·', RX + 2, ry);
+    ctx.fillStyle = 'rgba(245,240,220,0.85)';
+    ry = wrapText(ctx, q, RX + 12, ry, RW - 14, 14) + 16; // long errands wrap; step past every line drawn
+  }
+
+  ctx.font = '11.5px system-ui, sans-serif';
+  ctx.fillStyle = 'rgba(245,240,220,0.5)';
+  ctx.textAlign = 'center';
+  ctx.fillText('C or Esc — close · the world waits, but the night does not hurry', VIEW_W / 2, Y + H - 14);
   ctx.textAlign = 'left';
 }

@@ -1,7 +1,8 @@
 // Deterministic screenshot staging for ?shot=start|play|end&seed=N.
 // Each function arranges a complete scene by hand; main.js then freezes the
 // state (no update loop), so the render is identical on every load.
-import { inPond, dist } from './world.js';
+import { inPond, dist, biomeAt } from './world.js';
+import { LOST_ONES } from './config.js';
 
 function placeNear(S, kind, dx, dy) {
   const p = S.player;
@@ -24,7 +25,11 @@ export function stageStart(S) {
 export function stagePlay(S) {
   S.mode = 'play';
   S.day = 2;
-  S.tod = 0.415; // day 2, late afternoon, sun going amber
+  // The first breath of night, which the clock still calls Dusk (0.535):
+  // the lightest moment at which Lunara — who keeps the night only — can
+  // stand at her altar. The lantern, the altar's silver and Pip light the
+  // scene; the dialogue box is opaque, so her words stay crisp.
+  S.tod = 0.535;
   S.time = 26.5;
   S.player.hp = 86;
   S.player.hunger = 64;
@@ -38,33 +43,37 @@ export function stagePlay(S) {
   // One shard already won on day 1; the other two still burn on the minimap.
   S.shards = 1;
   if (S.world.shards.length > 0) S.world.shards[0].taken = true;
-  // …while the keeper has walked north into Frostmere, to the little shrine
-  // where Yuki keeps her candles. Pip — recruited from Bram on the first
-  // night — hovers at the keeper's shoulder, and a Frost Hare watches from
-  // the snow. Yuki's first conversation stands open on the quest line.
-  const shrine = S.world.shrine;
-  S.player.x = shrine.stand.x - 36;
-  S.player.y = shrine.stand.y + 6;
+  // …while the keeper has walked out to the moon altar, where Lunara keeps
+  // the night's accounts. Pip — recruited from Bram on the first night —
+  // hovers at the keeper's shoulder, and Mireille, won over with a roast
+  // on the second night, stands in formation at the keeper's back. The
+  // priestess's first conversation stands open on the quest line.
+  const altar = S.world.moonAltar;
+  S.player.x = altar.stand.x - 34;
+  S.player.y = altar.stand.y + 4;
   S.player.dir = 1; // facing her
-  S.biome = 'frostmere';
-  S.biomeSeen.frostmere = true;
+  S.biome = biomeAt(S.world, S.player.x, S.player.y);
+  S.biomeSeen[S.biome] = true;
   S.target = null;
-  S.nearNpc = { kind: 'yuki' };
+  S.nearNpc = { kind: 'lunara' };
   S.pip = {
     x: S.player.x - 23, y: S.player.y - 31, vx: 0, vy: 0, mode: 'follow',
     tx: S.player.x - 23, ty: S.player.y - 31, wait: 5, hover: 0, sparkle: 0,
     phase: 1.2,
   };
-  S.stagedCritters = [{
-    kind: 'hare',
-    x: shrine.x - 118, y: shrine.y + 58, tx: shrine.x - 118, ty: shrine.y + 58,
-    wait: 2, dir: 1, walk: 0, moving: false, phase: 0.7,
+  const mir = LOST_ONES[0];
+  S.lostState.mireille = 'converted';
+  S.allies = [{
+    id: mir.id, def: mir, color: mir.color, state: 'ally',
+    x: S.player.x - 40, y: S.player.y + 20, vx: 0, vy: 0, atkCd: 1.4,
+    phase: 0.8, dir: 1, flash: 0,
   }];
+  S.stagedCritters = [];
   S.dialogue = {
-    name: 'YUKI', color: '#bcd8f5', idx: 1, onDone: null,
+    name: 'LUNARA', color: '#c9bff0', idx: 1, onDone: null,
     lines: [
-      'The shrine keeps one candle for every keeper. Yours still burns.',
-      'Moonpetals remember the night kindly. Bring me 2, and I will ring the frost for you.',
+      'The moon keeps what the sun forgets, keeper.',
+      'Two moonpetals on my altar, and I will veil your lantern in moonlight.',
     ],
   };
 }
