@@ -16,7 +16,7 @@ You are the last lantern-keeper of the Hollow, a valley where the light went out
 
 ## The peoples of the Hollow
 
-Ten named characters, most of them women, from twelve peoples — moon elves, wood elves, blood elves, dark elves, the winged folk, the deep-sea folk, demons, demi-humans, fairies, a dragonborn and a human shrine maiden — each with dialogue, a place in the world, and something to ask of you:
+Eleven named characters, most of them women, from thirteen peoples — moon elves, wood elves, blood elves, dark elves, the winged folk, the deep-sea folk, demons, demi-humans, fairies, a dragonborn, a lamia and a human shrine maiden — each with dialogue, a place in the world, and something to ask of you:
 
 - **Moss**, the herbalist — trade berries for her **Ember Charm**, and wood for her stew.
 - **Bram**, the previous keeper's ghost — he haunts the beacon at night, points you toward the shards, gives you **Pip**, a firefly sprite who follows you, lights your way and celebrates your finds — and, if you master a weapon outside your calling, opens a hidden door (see *Calling & craft*).
@@ -25,6 +25,7 @@ Ten named characters, most of them women, from twelve peoples — moon elves, wo
 - **Sally**, the demi-human scavenger — stone buys spice cake, and once, a **Sunshard Glass** that can call the dawn.
 - **Lunara**, moon-elf priestess of the altar; **Sylvaris**, wood-elf ranger; **Kaelith**, dark-elf night merchant; **Aurelia** of the winged folk — veils, quivers, night sight and wind-taught feet.
 - **Faylith**, the fairy queen of the Glimmer Court, and **Kaida**, the dragonborn keeper of the ember road — the Hollow's newest households, with errands of their own.
+- **Sessha**, the lamia of Mirefen — coiled at her steaming pool among the mushrooms, where she keeps the Hollow Wilds' second face. She craves a **grilled fish** and a cup of **Moonpetal Tea**; feed her both and her **Serpent's Blessing** turns the Dune Stingers' venom aside for good — Stung can never settle on you again. Her stall sells the fen's own goods, mushrooms to a **Tide Staff**, and a Devoted keeper finds the fen's mushrooms grow one richer in her honour.
 
 And three of the Hollow's peoples come to you as enemies first. The **Lost Ones** — Mireille the blood-elf huntress, Nerissa the deep-sea siren, Lilith the ember imp — hunt you on successive nights alongside Night Wraiths, Fen Lurkers, Frost Revenants, Dune Stingers and Mire Spitters. Fight one down to her last strength and she will waver: offer what she craves, and she joins you as a fighting companion. Refuse, or strike her down, and she is gone for good.
 
@@ -41,7 +42,7 @@ Fighters who answer the aid horn are guests until dawn — they do not grow.
 
 ## The keeper, drawn & grown
 
-- **The art**: every figure is drawn in code, in a chibi manner after *Guardian Tales* （坎公骑冠剑） — roughly two heads tall, a large round head, big eyes with the light left in, bold silhouettes under dark outline strokes, flat cel shading. It holds for the keeper of every calling, the ten peoples, Bram's ghost, Pip, the Lost Ones in both their tempers, and — a lighter touch, readability first — the hunters and the wildlife.
+- **The art**: every figure is drawn in code as anime-moe pixel art （二次元萌系像素风） — each character is painted pixel by pixel onto a small offscreen canvas (a 34×30 grid for the peoples), cached, and blitted crisp at ×2 with smoothing off, so the pixel grid itself is the style. Very large sparkling eyes with the highlight left in, blush at the cheek, glossy hair with a shine band, pastel-leaning colours inside strong dark outline pixels. The kinds read at a glance: elves' ears run long and tint by kindred, Sally's fox tail sways behind her, Nerissa swims on a fish tail with fin-ears and scale shimmer, Lilith carries horns, bat wings and a spaded tail, Aurelia's two-tone feathered wings span wide, Faylith's patterned wings are translucent over antenna-fine hair strands, Kaida's dragon tail lashes slow behind her slit-pupil eyes, Bram trails off into a ghost's wisp — and Sessha's emerald coil rings her pool. It holds for the keeper of every calling and both genders, the eleven peoples, Bram's ghost, Pip, the Lost Ones in both their tempers, the aid who answer the horn, and — simpler sprites, the same language — the hunters and the wildlife. The world and all panels stay vector, as the genre likes it.
 - **Who carries the lantern**: before the calling, the Hollow asks once — a woman or a man (**1/F** or **2/M**, or click the figure). The answer lives in the keeper's figure (long hair under the hood, or a short crop) and in nothing else: the road is the same road.
 - **Levels & attributes**: the Hollow's work pays experience — shades felled (6–16 by kind; the Hulk, 120), errands finished (25), souls won over (30), dawns survived (12), and 2 for everything made, built, cooked or caught. Levels run to **20** on a rising curve (40, 70, 100… XP to the next); every level grants **+3 health** outright and **one attribute point**, placed from the gear page (keys **5–8**) among four attributes that start at 5: **Might** (weapon damage +2% a point), **Swift** (speed +0.8% and crit chance +0.4% a point), **Vigor** (health +6 a point), **Spirit** (Emberlight regen +3%, bolt and skill power +2% a point). Growth, not a gate — the Hollow stays winnable untended, and tenser for it.
 
@@ -50,7 +51,7 @@ Fighters who answer the aid horn are guests until dawn — they do not grow.
 - **Five classes** — Warden, Ranger, Pyromancer, Shadowblade, Templar — each with a signature weapon (blade, bow, staff, dagger and spear respectively), its own Emberlight appetite and a passive gift. Weapons come in six kinds (blade, spear, bow, staff, dagger, hammer); wielding your signature kind is full-weighted, other kinds strike softer until **weapon proficiency**, earned swing by swing, closes the gap. Master an off-calling weapon completely and Bram's hidden door opens: change your calling, or keep it and take the mastered kind as a **second signature**.
 - **Seven elements** — fire, water, wind, earth, light, dark, lightning — with a full strength chart worn by weapons, skills, hostiles and companions alike.
 - **Seven elemental skills** (keys 1–4 once learned) and a **15-node skill tree** (K): points for dawns survived, errands finished, Lost Ones won over and the Ember Hulk felled.
-- **Races & traits**: twelve peoples with real mechanical gifts (a fairy's glimmering lantern, a dragonborn's fire-scarred skin, a fox-kin's swift feet…), and **31 traits** — you choose two of your nature beside your calling, from the same table the Hollow's people wear.
+- **Races & traits**: thirteen peoples with real mechanical gifts (a fairy's glimmering lantern, a dragonborn's fire-scarred skin, a fox-kin's swift feet…), and **32 traits** — you choose two of your nature beside your calling, from the same table the Hollow's people wear.
 
 ## Arms & armour
 
@@ -92,7 +93,7 @@ Your fires raise a **claim**: inside it, the night presses less, gardens grow, a
 
 ## Society
 
-- **Affinity (0–100)** with each of the ten: talk warms it daily, gifts warm it more (everyone has a liked gift — find it), quests and trades move it, and at **Close** they press gifts on *you*. At **Devoted** (75+) each offers a private scene and a lasting favour — a warmer hearth, a deeper lantern, a company that fights like it means it.
+- **Affinity (0–100)** with each of the eleven: talk warms it daily, gifts warm it more (everyone has a liked gift — find it), quests and trades move it, and at **Close** they press gifts on *you*. At **Devoted** (75+) each offers a private scene and a lasting favour — a warmer hearth, a deeper lantern, a company that fights like it means it.
 - **Diplomacy**: ten factions watch everything through their leaders. Standing runs Hostile → Wary → Neutral → Friendly → **Allied**, and prices, greetings and doors all read it. A Hostile faction will not even parley.
 - **Bonds & relations**: the Hollow's people have their own friendships and feuds, and its factions a whole rivalry matrix — and both *move* with your deeds. Win a Lost One and her friends warm to you; call one faction's aid and its rivals cool. The ledger's first page (C) reads it all back: affinity with bond-marks, diplomacy with friend-and-foe marks.
 - **The aid horn (I)**: at night, a faction that holds you Friendly or better will answer — fighters at your side until dawn, or a caravan of materials — for **−8 standing** and a two-night rest before they march again.

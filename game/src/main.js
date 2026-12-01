@@ -135,7 +135,7 @@ function newRun(seed) {
     shards: 0,
     charm: false, brooch: false, frostbell: false,
     moonveil: false, quiver: false, feather: false, // the new peoples' gifts, worn the same way
-    glimmer: false, dscale: false, // the fairy's dust on the lantern, and the dragonborn's regard
+    glimmer: false, dscale: false, serpent: false, // the fairy's dust, the dragonborn's regard, and the lamia's blessing
     boltKills: 0, // shades, wraiths and lurkers felled by the keeper's own Ember Bolt
     teaT: 0, dawnFlash: 0, // Spirit Tea swiftness, and the Sunshard Glass's afterglow
     dialogue: null, nearNpc: null,
@@ -151,6 +151,7 @@ function newRun(seed) {
       metAurelia: false, questAurelia: 'none', aureliaTalk: 0,
       metFaylith: false, questFaylith: 'none', faylithTalk: 0,
       metKaida: false, questKaida: 'none', kaidaTalk: 0, // none | active | ready | done
+      metSessha: false, questSessha: 'none', sesshaTalk: 0,
       moss: {
         x: world.mossHome.x + 6, y: world.mossHome.y + 10,
         tx: world.mossHome.x + 6, ty: world.mossHome.y + 10,
@@ -165,7 +166,7 @@ function newRun(seed) {
     critters: [], pip: null,
     // the Hollow's society: how each person feels about the keeper, and how
     // each of its factions does. Bram is a ghost — he stands outside both.
-    affinity: { moss: 10, sera: 5, yuki: 10, sally: 10, lunara: 5, sylvaris: 10, kaelith: 5, aurelia: 10, faylith: 10, kaida: 5 },
+    affinity: { moss: 10, sera: 5, yuki: 10, sally: 10, lunara: 5, sylvaris: 10, kaelith: 5, aurelia: 10, faylith: 10, kaida: 5, sessha: 10 },
     rep: { wilds: 0, court: 0, shrine: 0, altar: 0, rangers: 0, scavengers: 0, umbral: 0, sky: 0, glimmer: 0, emberkin: 0 },
     talkDay: {}, // npcId → the last day a conversation warmed them (+2, once a day)
     npcGiftDay: {}, // npcId → the last day they pressed a gift on the keeper
@@ -323,6 +324,7 @@ function buildStatusList(s) {
   if (s.statuses.gloom > 0) out.push({ id: 'gloom', name: 'Gloom-Touched', color: '#8a7fd6', remain: `${Math.ceil(s.statuses.gloom)}s`, desc: 'A wraith’s touch: hunger drains twice as fast' });
   if (s.statuses.songbound > 0) out.push({ id: 'song', name: 'Song-Bound', color: '#7fd6c9', remain: `${s.statuses.songbound.toFixed(1)}s`, desc: 'The siren’s song: movement −55%' });
   if (s.statuses.stung > 0) out.push({ id: 'stung', name: 'Stung', color: '#d8c95c', remain: `${Math.ceil(s.statuses.stung)}s`, desc: 'A stinger’s venom: movement −30%' });
+  if (s.serpent) out.push({ id: 'serpent', name: 'Serpent’s Blessing', color: '#63c98a', remain: 'the coil’s gift', desc: 'Sessha’s blessing: a stinger’s venom can no longer touch you' });
   if (s.statuses.nightsight > 0) out.push({ id: 'nightsight', name: 'Night Sight', color: '#b9aef0', remain: `${Math.ceil(s.statuses.nightsight)}s`, desc: 'Kaelith’s draught: the dark lifts to a violet dusk' });
   if (s.galeT > 0) out.push({ id: 'gale', name: 'Gale Step', color: '#9ad8a8', remain: `${Math.ceil(s.galeT)}s`, desc: 'The wind carries you: movement +30%' });
   if (s.stoneT > 0) out.push({ id: 'stone', name: 'Stone Skin', color: '#c8a468', remain: `${Math.ceil(s.stoneT)}s`, desc: 'Skin of the mountain: harm taken falls by half' });
@@ -370,6 +372,10 @@ const faylithPresent = (s) => s.tod < 0.72 || s.tod >= 0.985;
 const faylithPos = (s) => s.world.fairyGlade.stand;
 const kaidaPresent = (s) => s.tod >= 0.44;
 const kaidaPos = (s) => s.world.emberRoost.stand;
+// The lamia keeps the fen's hours: she is coiled at her pool from dawn
+// until the late evening, and gone below the water in the deep dark.
+const sesshaPresent = (s) => s.tod < 0.80 || s.tod >= 0.985;
+const sesshaPos = (s) => s.world.lamiaPool.stand;
 // The keeper's nature, read everywhere the class multipliers are: two
 // traits, chosen on the road in, riding on state beside the calling.
 const hasTrait = (s, id) => (s.traits || []).includes(id);
@@ -799,6 +805,13 @@ const KAIDA_ROTATE = [
   'Seraphine had my hoard priced by three appraisers. Three. I have never respected her more.',
   'An engineer’s hands are a dragon’s compliment, keeper: they make things that outlast the maker. The Kin notice such hands.',
 ];
+const SESSHA_ROTATE = [
+  'The fen is not dangerous, keeper. It is *honest*. Everything here that can bite you, glows first.',
+  'Moss gardens above the water; I garden below it. Between us, the Wilds want for nothing.',
+  'A stinger wears its heart on its tail, keeper. Watch the tail, and you need never learn the rest of it.',
+  'I was old when the Court’s columns were new. The fen keeps what the world drops, keeper. It kept me.',
+  'The mushrooms glow for the same reason I do, keeper: the dark is easier to argue with when you are lit.',
+];
 // Moss's own small rotation — she had none before the trades came: her
 // daily talk used to go straight to the stew. The garden talks, too.
 const MOSS_ROTATE = [
@@ -825,6 +838,7 @@ const GIFT_LABELS = {
   berries: 'some fresh berries', roast: 'a roast berry, still warm',
   moonpetal: 'a moonpetal', tea: 'a cup of Spirit Tea', cake: 'a Spice Cake',
   moonkoi: 'a Moonkoi, silver and impossible',
+  grilled: 'a grilled fish, still steaming', moontea: 'a cup of Moonpetal Tea',
 };
 const AFFINITY_DATA = {
   moss: {
@@ -947,6 +961,18 @@ const AFFINITY_DATA = {
     refusal: 'A wall of warm stone stands where the road was. Kaida’s voice, from somewhere above it: “Not for you. Not anymore.”',
     alliedGreeting: 'Kin walks my road. The hoard is open to you, keeper — the small shelf. The rest is sentiment.',
   },
+  sessha: {
+    liked: ['grilled', 'moontea'],
+    friendLine: 'You walk the fen like you read it first, keeper. The water approves. So — quietly — does the coil.',
+    giftLines: ['For me? The fen provides, keeper, but it never provides company. …Thank you.', 'Sss. A gift, with no hook in it. I checked. Old habits. Thank you.'],
+    closeGiftLine: 'The pool provides more than one serpent needs. Fen-caps, keeper — mind that the bright ones are the kind ones.',
+    closeGift: { key: 'mushroom', n: 2, label: '+2 Mirefen Mushrooms — the pool’s surplus' },
+    devotedLines: ['Keeper. A lamia’s regard is not given; it is coiled — slowly, and around something worth keeping. You are kept.', 'Walk the fen as my own skin, keeper. What bites the water will not bite you. That is the coil’s promise, and we keep those.'],
+    devotedItems: [['moontea', 1]],
+    devotedNote: '+1 Moonpetal Tea · the Coil’s Embrace — the fen’s mushrooms yield double in your hands',
+    refusal: 'The pool is still, and the coil beneath it does not rise. Whatever you were to her, the water has closed over it.',
+    alliedGreeting: 'Keeper. The pool kept your place warm. It does that now — I taught it.',
+  },
 };
 // What an Allied faction will trade its own for — one standing offer each,
 // made through its member, whenever the keeper carries the price.
@@ -961,6 +987,7 @@ const ALLIED_TRADES = {
   aurelia: { costKey: 'cake', costN: 1, gainKey: 'tea', gainN: 1, note: '+1 Spirit Tea — a picnic above the clouds', line: 'A picnic above the clouds, keeper: your cake, my tea, the wind’s compliments.' },
   faylith: { costKey: 'cake', costN: 1, gainKey: 'moonpetal', gainN: 3, note: '+3 Moonpetals — the glade pays in petals', line: 'Cake for the queen, petals for the keeper. The glade’s exchange rate is generous, and entirely made up.' },
   kaida: { costKey: 'stone', costN: 4, ember: 50, note: '+50 Emberlight — the hoard trades stone for fire', line: 'Stone for the hoard, fire for the lantern. The Kin have traded so since the first winter.' },
+  sessha: { costKey: 'mushroom', costN: 3, gainKey: 'antidote', gainN: 1, note: '+1 Antidote Draught — the coil’s own pharmacy', line: 'Three caps for a draught, keeper — the fen’s own exchange rate, and older than coins.' },
 };
 
 const affTier = (v) => (v >= 75 ? 3 : v >= 50 ? 2 : v >= 25 ? 1 : 0);
@@ -1496,7 +1523,7 @@ function checkFeats(s) {
   if ((s.inv.coins || 0) >= 100) unlockFeat(s, 'coinpurse');
   if (RECIPES.every((r) => s.cooked[r.id])) unlockFeat(s, 'gourmet');
   if (PROFESSIONS.some((p) => profRank(s, p.id) >= 3)) unlockFeat(s, 'mastertrade');
-  if (['metMoss', 'metSera', 'metYuki', 'metSally', 'metLunara', 'metSylvaris', 'metKaelith', 'metAurelia', 'metFaylith', 'metKaida']
+  if (['metMoss', 'metSera', 'metYuki', 'metSally', 'metLunara', 'metSylvaris', 'metKaelith', 'metAurelia', 'metFaylith', 'metKaida', 'metSessha']
     .every((k) => s.npc[k])) unlockFeat(s, 'polyglot');
 }
 
@@ -1558,6 +1585,11 @@ const REACTIVE = {
     { once: 'hulk', when: (s) => s.hulkFelled, text: 'So. The mountain is felled, and by your hand. The Kin will hear of it from me, keeper — and the Kin do not impress easily.' },
     { when: (s) => profRank(s, 'engineer') >= 1, text: 'An engineer’s hands, keeper. I can tell by the walls. Walls are arguments the night cannot answer — make more of them.' },
     { when: (s) => isBloodMoon(s), text: 'A red night comes, keeper. Stoke your fires and walk tall. If the mountain takes my dare again, you know where it walks.' },
+  ],
+  sessha: [
+    { once: 'nerissa', when: (s) => s.lostState.nerissa === 'converted', text: 'Nerissa sings in the pond now, and the fen hums along. You did that, keeper. The coil remembers its debts.' },
+    { when: (s) => s.weather === 'rain', text: 'Rain on the pool, keeper. The fen is drinking. Walk soft — everything here is listening with its skin.' },
+    { when: (s) => profRank(s, 'herbalist') >= 1, text: 'Moss writes that your hands are learning the green trade. The fen approves, keeper. It told me so in mushrooms.' },
   ],
 };
 // The remarks a conversation opens with, beyond the social pattern: the
@@ -2169,6 +2201,54 @@ function talkKaida(s) {
   openDialogue(s, 'KAIDA', '#e2603c', socialLines(s, 'kaida', line), (st) => { st.npc.kaidaTalk++; st.socialDay.kaida = st.day; });
 }
 
+// Sessha, the lamia of Mirefen: the Wilds' second face, coiled at her
+// steaming pool among the mushrooms. She answers to the Hollow Wilds in
+// the ledgers — Moss still leads them when the horn calls — and her
+// errand is a fen creature's: a taste of the pond and of the moon.
+function talkSessha(s) {
+  const n = s.npc;
+  if (!n.metSessha) {
+    openDialogue(s, 'SESSHA', '#63c98a', [
+      'A keeper, come down to the water. Mind the bright caps, keeper — in my fen, what glows is either food or a warning, and I am both.',
+      'I am Sessha. The coil of this pool, the keeper of its steam. Moss gardens the Wilds above the water; I am what the Wilds keep below it.',
+      'A hundred years of fen-water leaves a serpent particular, keeper. Bring me a Grilled Fish from the pond, and a cup of Moonpetal Tea from the altar — a hot meal and a bright one. Then the fen is yours, as it is mine.',
+    ], (st) => { st.npc.metSessha = true; st.npc.questSessha = 'active'; });
+    return;
+  }
+  if (n.questSessha === 'active') {
+    if (s.inv.grilled >= 1 && s.inv.moontea >= 1) {
+      openDialogue(s, 'SESSHA', '#63c98a', [
+        'Fish, still warm from the fire — and the moon, in a cup. You cook like the fen raised you, keeper.',
+        'Then take the coil’s blessing. What bites in my water carries my own blood’s argument — and after today, it will not argue with you.',
+      ], (st) => {
+        st.inv.grilled--; st.inv.moontea--;
+        st.serpent = true;
+        st.npc.questSessha = 'done';
+        gainAffinity(st, 'sessha', 20);
+        awardPoint(st, 'an errand done');
+        changeRep(st, { wilds: 12, umbral: -3 }); // the Wilds rise; the Market, which sells its antidotes dear, notes the coil's free pharmacy coldly
+        bondEcho(st, 'sessha');
+        st.inv.mushroom += 2;
+        burst(st, st.player.x, st.player.y - 14, '#63c98a', 14, 60);
+        addFloater(st, st.player.x, st.player.y - 44, 'Serpent’s Blessing — a stinger’s venom can no longer touch you · +2 Mirefen Mushrooms', '#63c98a');
+        SFX.shard();
+        pipCelebrate(st);
+      });
+    } else {
+      openDialogue(s, 'SESSHA', '#63c98a', [
+        'A Grilled Fish, keeper — the pond gives them, and fire finishes them — and Moonpetal Tea, brewed from a petal at any campfire. The coil is patient. The coil is also hungry.',
+      ]);
+    }
+    return;
+  }
+  if (devotedScene(s, 'sessha')) return;
+  if (giftScene(s, 'sessha')) return;
+  if (npcGiftScene(s, 'sessha')) return;
+  if (alliedTradeScene(s, 'sessha')) return;
+  const line = SESSHA_ROTATE[n.sesshaTalk % SESSHA_ROTATE.length];
+  openDialogue(s, 'SESSHA', '#63c98a', socialLines(s, 'sessha', line), (st) => { st.npc.sesshaTalk++; st.socialDay.sessha = st.day; });
+}
+
 // A Lost One, beaten down to wavering, can be spoken to. With her gift in
 // hand the conversation ends in conversion; without it, she tells the
 // keeper what she craves and kneels on until dawn.
@@ -2303,6 +2383,7 @@ function startTalk(s, near) {
   else if (near.kind === 'aurelia') talkAurelia(s);
   else if (near.kind === 'faylith') talkFaylith(s);
   else if (near.kind === 'kaida') talkKaida(s);
+  else if (near.kind === 'sessha') talkSessha(s);
   else if (near.kind === 'tablet') {
     const id = near.tablet.id;
     const lines = [...TABLET_LINES[id]];
@@ -2381,6 +2462,10 @@ function computeNearNpc(s) {
   if (kaidaPresent(s)) {
     const kp2 = kaidaPos(s);
     if (dist(p.x, p.y, kp2.x, kp2.y) < 62) return { kind: 'kaida' };
+  }
+  if (sesshaPresent(s)) {
+    const xp2 = sesshaPos(s);
+    if (dist(p.x, p.y, xp2.x, xp2.y) < 62) return { kind: 'sessha' };
   }
   for (const t of s.world.tablets) {
     if (dist(p.x, p.y, t.x, t.y) < 58) return { kind: 'tablet', tablet: t };
@@ -3916,6 +4001,10 @@ function gatherMushroom(s) {
   p.dir = mu.x >= p.x ? 1 : -1;
   mu.harvested = 40;
   s.inv.mushroom++;
+  if (s.devoted.sessha) { // the Coil's Embrace: in a Devoted keeper's hands, the fen gives twice
+    s.inv.mushroom++;
+    addFloater(s, mu.x, mu.y - 44, 'The Coil’s Embrace — the fen gives twice', '#7dd87d');
+  }
   greenThumb(s, 'mushroom', mu.x, mu.y);
   herbalBonus(s, 'mushroom', mu.x, mu.y);
   gainProfXp(s, 'herbalist', 1); // the fen is the Herbalist's practice ground
@@ -4504,6 +4593,10 @@ function updateStinger(s, sh, dt) {
   sh.dir = p.x >= sh.x ? 1 : -1;
   sh.fade = clamp(sh.hp / sh.maxHp, 0, 1);
   touchPlayer(s, sh, sh.dmg, () => { // the tail finds its mark: venom in the stride — and venom slips half the armour's answer
+    if (s.serpent) { // the Serpent's Blessing: the fen's own blood turns the venom aside, entirely
+      addFloater(s, p.x, p.y - 54, 'Stung — but the Serpent’s Blessing turns the venom aside', '#7dd87d');
+      return;
+    }
     s.statuses.stung = 4 * (hasTrait(s, 'irongut') ? 0.5 : 1); // an Iron Gut sweats it out in half the time
     addFloater(s, p.x, p.y - 54, 'Stung — venom in your stride', '#e8d98a');
   }, 0.5);
@@ -5369,6 +5462,7 @@ function update(s, dt) {
         : s.nearNpc.kind === 'aurelia' ? aureliaPos(s)
         : s.nearNpc.kind === 'faylith' ? faylithPos(s)
         : s.nearNpc.kind === 'kaida' ? kaidaPos(s)
+        : s.nearNpc.kind === 'sessha' ? sesshaPos(s)
         : s.nearNpc.tablet;
       if (nearPos && dist(wx, wy, nearPos.x, nearPos.y) < 48) { startTalk(s, s.nearNpc); talked = true; }
     }

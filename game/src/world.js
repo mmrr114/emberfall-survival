@@ -83,7 +83,7 @@ export function generateWorld(seed) {
     mossHome: null, pavilion: null, moonpetals: [], tablets: [],
     shrine: null, sallyCamp: null,
     moonAltar: null, rangerCamp: null, kaelithStall: null, ruinedTower: null,
-    fairyGlade: null, emberRoost: null,
+    fairyGlade: null, emberRoost: null, lamiaPool: null,
     seedT: hashSeed(String(seed) + ':temp'), seedM: hashSeed(String(seed) + ':moist'),
     anchors: null, icePond: null, mirePools: [], mushrooms: [],
     deadTrees: [], succulents: [], bones: [],
@@ -537,6 +537,31 @@ export function generateWorld(seed) {
     world.tablets.push({ x: t7.x, y: t7.y, r: 14, id: 6 });
     const t8 = drySpot(260, 940, [...folkAvoid, ...world.tablets.map((t) => [t.x, t.y, 210])], 30);
     world.tablets.push({ x: t8.x, y: t8.y, r: 14, id: 7 });
+  }
+  // ---- the lamia's pool ------------------------------------------------------
+  // Set down last of all, in the fen among the mushrooms, so no older stone
+  // in the Hollow moves: a steaming pool ringed with old stones, where the
+  // fen's oldest resident keeps her coil and her counsel. She is the Wilds'
+  // second face; the pool is her whole architecture.
+  {
+    const spot = inBiome('mirefen', mireA.x, mireA.y, [30, 380],
+      [...folkAvoid, [world.kaelithStall.x, world.kaelithStall.y, 130],
+       ...world.mirePools.map((mp) => [mp.x, mp.y, mp.rx + 36])], 26)
+      || inBiome('mirefen', mireA.x, mireA.y, [0, 540], folkAvoid, 26)
+      || { x: mireA.x, y: mireA.y };
+    const stones = [];
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2 + rng.range(-0.12, 0.12);
+      stones.push({
+        x: spot.x + Math.cos(a) * 48, y: spot.y + Math.sin(a) * 48 * 0.7,
+        s: rng.range(0.7, 1.15), rot: rng.range(0, Math.PI * 2),
+      });
+    }
+    world.lamiaPool = {
+      x: spot.x, y: spot.y, rx: 36, ry: 21, stones,
+      stand: { x: spot.x + 4, y: spot.y + 8 },
+    };
+    clearAround(spot.x, spot.y, 56);
   }
   return world;
 }

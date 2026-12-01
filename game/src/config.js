@@ -196,6 +196,7 @@ export const NPC_SOCIAL = {
   aurelia: { name: 'Aurelia', color: '#a8d8f0', faction: 'sky' },
   faylith: { name: 'Faylith', color: '#f2a7d8', faction: 'glimmer' },
   kaida: { name: 'Kaida', color: '#e2603c', faction: 'emberkin' },
+  sessha: { name: 'Sessha', color: '#63c98a', faction: 'wilds' },
 };
 export const AFFINITY_IDS = Object.keys(NPC_SOCIAL);
 // Affinity tiers: 0–24 Stranger, 25–49 Friend, 50–74 Close, 75–100 Devoted.
@@ -405,12 +406,13 @@ export const RACES = {
   demihuman: { name: 'Demi-Human', blurb: 'Fox ears, a fox’s nose, and a tail with opinions' },
   fairy: { name: 'Fairy', blurb: 'The glade keeps its own light, and lends it to friends' },
   dragonborn: { name: 'Dragonborn', blurb: 'Ember-blooded — her regard stokes a keeper’s fires' },
+  lamia: { name: 'Lamia', blurb: 'The fen’s coil — venom is a dialect she declines to speak' },
   spirit: { name: 'Spirit', blurb: 'A spirit’s glow reaches a fifth farther than a lantern’s', light: 1.2 },
 };
 export const NPC_RACE = {
   moss: 'human', sera: 'human', yuki: 'human', sally: 'demihuman',
   lunara: 'moonelf', sylvaris: 'woodelf', kaelith: 'darkelf', aurelia: 'winged',
-  faylith: 'fairy', kaida: 'dragonborn', bram: 'spirit',
+  faylith: 'fairy', kaida: 'dragonborn', bram: 'spirit', sessha: 'lamia',
 };
 export const LOST_RACE = { mireille: 'bloodelf', nerissa: 'deepsea', lilith: 'demon' };
 
@@ -452,6 +454,7 @@ export const TRAITS = [
   { id: 'sirenvoice', name: 'Siren Voice', desc: 'Even won over, her hum slows the dark around her' },
   { id: 'glimmertouched', name: 'Glimmer-Touched', desc: 'Fireflies follow her like a court' },
   { id: 'emberblooded', name: 'Ember-Blooded', desc: 'Fire is a first language; frost, an insult' },
+  { id: 'coilwise', name: 'Coil-Wise', desc: 'She reads the fen’s water like a ledger, and its poisons like old friends' },
   { id: 'unfinished', name: 'Unfinished', desc: 'Forty years a keeper, and the one errand undone' },
 ];
 export const TRAIT_BY_ID = {};
@@ -469,6 +472,7 @@ export const NPC_TRAITS = {
   aurelia: ['farsighted'],
   faylith: ['glimmertouched'],
   kaida: ['emberblooded'],
+  sessha: ['coilwise'],
   bram: ['unfinished'],
   mireille: ['bloodhunter'],
   nerissa: ['sirenvoice'],
@@ -536,6 +540,8 @@ export const BONDS = [
   { a: 'kaelith', b: 'sally', v: 10, label: 'Merchants’ respect: the dunes and the dark split the night’s trade' },
   { a: 'faylith', b: 'kaelith', v: -20, label: 'She frees what he bottles; he prices what she frees' },
   { a: 'aurelia', b: 'faylith', v: 15, label: 'Wind and glimmer: messages above, fireflies below' },
+  { a: 'sessha', b: 'nerissa', v: 25, label: 'Fen-and-pond kinship — the coil and the tide keep each other’s secrets' },
+  { a: 'sessha', b: 'moss', v: 20, label: 'The Wilds’ two faces: the garden above the water, the coil within it' },
 ];
 // What each of them says about it, on a day when the talk runs personal —
 // heard among the warmer lines, once a day, like the rest of society's news.
@@ -550,6 +556,7 @@ export const BOND_LINES = {
   aurelia: 'Sally’s cakes travel up; my letters travel down. The wind takes a toll of each: crumbs, and secrets.',
   faylith: 'Lunara reads my fireflies their rights every full moon. Kinship is mostly teasing, keeper.',
   kaida: 'The little imp — Lilith. If the night ever gives her back, the Kin will have words. Warm ones. Do not repeat that.',
+  sessha: 'Nerissa sang to the pool last night, keeper. The water still hums it. Do not tell the moon — she thinks the song is hers.',
 };
 
 // ---- the call for aid: what each faction sends, when it answers ---------------
@@ -620,6 +627,7 @@ export const NPC_STOCKS = {
   aurelia: [{ inv: 'tea', price: 7 }, { gear: 'windstep', price: 28 }, { gear: 'gale-dagger', price: 44 }, { inv: 'cake', price: 6 }],
   faylith: [{ inv: 'moonpetal', price: 5 }, { inv: 'candle', price: 4 }, { inv: 'moontea', price: 6 }, { inv: 'berries', price: 1 }],
   kaida: [{ inv: 'kit', price: 7 }, { inv: 'spiced', price: 6 }, { gear: 'quarry-hammer', price: 30 }, { gear: 'thunder-maul', price: 52 }],
+  sessha: [{ inv: 'mushroom', price: 2 }, { inv: 'antidote', price: 5 }, { inv: 'skewer', price: 4 }, { gear: 'tide-staff', price: 34 }],
 };
 // What the general stall buys back, and at what rate: a bundle of `n` of the
 // good, for `rate` coins apiece. The keeper's spare arms are bought too, at
@@ -733,7 +741,7 @@ export const FEATS = [
   { id: 'horn', name: 'Horn of the Hollow', desc: 'Call a faction to your aid in the dark' },
   { id: 'bloodmoon', name: 'Blood Moon Survivor', desc: 'See a blood-moon night through to its dawn' },
   { id: 'mastertrade', name: 'Master of a Trade', desc: 'Reach rank III in any of the five trades' },
-  { id: 'polyglot', name: 'Polyglot of Peoples', desc: 'Meet all ten of the Hollow’s people' },
+  { id: 'polyglot', name: 'Polyglot of Peoples', desc: 'Meet all eleven of the Hollow’s people' },
   { id: 'relit', name: 'The Hollow Relit', desc: 'Relight the beacon and end the long dark' },
 ];
 

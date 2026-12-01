@@ -278,6 +278,14 @@ export function draw(ctx, S) {
     const kp2 = kaidaXY(S);
     if (inView(kp2.x, kp2.y)) drawables.push({ y: kp2.y, f: () => drawKaida(ctx, S, cam) });
   }
+  { // the lamia's pool: her ring of stones and her steam, drawn with the fen
+    const lp3 = S.world.lamiaPool;
+    if (lp3 && inView(lp3.x, lp3.y, 130)) drawables.push({ y: lp3.y + 2, f: () => drawLamiaPool(ctx, S, cam) });
+  }
+  if (sesshaAbout(S)) {
+    const xp2 = sesshaXY(S);
+    if (inView(xp2.x, xp2.y)) drawables.push({ y: xp2.y, f: () => drawSessha(ctx, S, cam) });
+  }
   for (const sh of S.shades) if (inView(sh.x, sh.y)) drawables.push({
     y: sh.y,
     f: () => sh.kind === 'wraith' ? drawWraith(ctx, S, sh, cam)
@@ -944,7 +952,7 @@ function chibiBody(ctx, x, yTop, w, h, col) {
 
 // Moss the herbalist: green cloak, a hat wide enough to garden in, and a
 // basket that is never quite empty.
-function drawMoss(ctx, S, cam) {
+function drawMossVector(ctx, S, cam) {
   const m = S.npc.moss;
   const x = m.x - cam.x, y = m.y - cam.y;
   const bob = m.moving ? Math.abs(Math.sin(m.walk * 2.4)) * 1.6 : Math.sin(S.time * 1.8) * 0.7;
@@ -1067,7 +1075,7 @@ function drawTablet(ctx, S, t, cam) {
 
 // Seraphine, Duchess of the Ember Court: a tall gown, a fan that never
 // rests, and a brooch that has outlived its court.
-function drawSera(ctx, S, cam) {
+function drawSeraVector(ctx, S, cam) {
   const seat = S.world.pavilion.seat;
   const x = seat.x - cam.x, y = seat.y - cam.y + Math.sin(S.time * 1.3) * 0.6;
   shadow(ctx, x, y + 12, 17, 5);
@@ -1118,7 +1126,7 @@ function drawSera(ctx, S, cam) {
 
 // Bram, the keeper who failed: a pale shape by the beacon, more memory than
 // man, with a lantern that burns as dimly as his hopes.
-function drawBram(ctx, S, cam) {
+function drawBramVector(ctx, S, cam) {
   const bp = bramXY(S);
   const x = bp.x - cam.x, y = bp.y - cam.y + Math.sin(S.time * 1.5) * 2.4;
   ctx.save();
@@ -1233,7 +1241,7 @@ function drawOfferingBox(ctx, S, cam) {
 
 // Yuki, the Frost Shrine Maiden: white and crimson, long dark hair under a
 // crimson ribbon, and a small bell that the frost itself seems to answer.
-function drawYuki(ctx, S, cam) {
+function drawYukiVector(ctx, S, cam) {
   const yp = yukiXY(S);
   const x = yp.x - cam.x, y = yp.y - cam.y;
   const bob = Math.sin(S.time * 1.6 + 1) * 0.6;
@@ -1400,7 +1408,7 @@ function drawWheel(ctx, S, cam) {
 
 // Sally, the Dune Scavenger: sun scarf, goggles, satchel, and a grin that
 // has closed a thousand sales. Demi-human, fox-eared, and proud of the tail.
-function drawSally(ctx, S, cam) {
+function drawSallyVector(ctx, S, cam) {
   const sp = sallyXY(S);
   const x = sp.x - cam.x, y = sp.y - cam.y;
   const bob = Math.sin(S.time * 2.1 + 2) * 0.7;
@@ -1706,7 +1714,7 @@ function drawRuinedTower(ctx, S, cam) {
 // ---------------- the other peoples, in person -------------------------------
 // Lunara, priestess of the moon elves: silver hair, pale violet robes, and
 // a crescent worn like a small, polite crown.
-function drawLunara(ctx, S, cam) {
+function drawLunaraVector(ctx, S, cam) {
   const lp = lunaraXY(S);
   const x = lp.x - cam.x, y = lp.y - cam.y;
   const bob = Math.sin(S.time * 1.4 + 3) * 0.6;
@@ -1766,7 +1774,7 @@ function drawLunara(ctx, S, cam) {
 
 // Sylvaris, ranger of the wood elves: a leaf-cloak, a bow that has never
 // once been decorative, and her quiver riding high.
-function drawSylvaris(ctx, S, cam) {
+function drawSylvarisVector(ctx, S, cam) {
   const rp = sylvarisXY(S);
   const x = rp.x - cam.x, y = rp.y - cam.y;
   const bob = Math.sin(S.time * 1.9 + 0.6) * 0.6;
@@ -1830,7 +1838,7 @@ function drawSylvaris(ctx, S, cam) {
 
 // Kaelith, merchant of the dark elves: ash-grey skin, white hair, and a
 // coat cut like a closing argument.
-function drawKaelith(ctx, S, cam) {
+function drawKaelithVector(ctx, S, cam) {
   const kp = kaelithXY(S);
   const x = kp.x - cam.x, y = kp.y - cam.y;
   const bob = Math.sin(S.time * 1.5 + 5) * 0.5;
@@ -1887,7 +1895,7 @@ function drawKaelith(ctx, S, cam) {
 
 // Aurelia of the winged folk: white-and-gold wings, a sky-blue dress, and
 // the posture of someone the ground has never once disappointed.
-function drawAurelia(ctx, S, cam) {
+function drawAureliaVector(ctx, S, cam) {
   const ap = aureliaXY(S);
   const x = ap.x - cam.x, y = ap.y - cam.y;
   const bob = Math.sin(S.time * 1.8 + 2) * 1.1; // she perches the way others hover: barely touching
@@ -1979,7 +1987,7 @@ function drawFairyGlade(ctx, S, cam) {
 
 // Faylith, queen of the Glimmer Court: smaller than anyone's dignity
 // expects, winged twice over, and lit from within like a held firefly.
-function drawFaylith(ctx, S, cam) {
+function drawFaylithVector(ctx, S, cam) {
   const fp = faylithXY(S);
   const x = fp.x - cam.x, y = fp.y - cam.y;
   const bob = Math.sin(S.time * 2.1 + 0.7) * 2.2 - 2; // she hovers; the ground is a rumour
@@ -2106,7 +2114,7 @@ function drawEmberRoost(ctx, S, cam) {
 
 // Kaida of the Ember Kin: tall, horned and scaled, with ember in her seams
 // and a century of other people's tribute worn as jewellery.
-function drawKaida(ctx, S, cam) {
+function drawKaidaVector(ctx, S, cam) {
   const kp = kaidaXY(S);
   const x = kp.x - cam.x, y = kp.y - cam.y;
   const bob = Math.sin(S.time * 1.4 + 3) * 0.7;
@@ -2202,7 +2210,7 @@ function drawKaida(ctx, S, cam) {
 }
 
 // Four quiet neighbours, one to a land. All flee; none can be touched.
-function drawCritter(ctx, S, c, cam) {
+function drawCritterVector(ctx, S, c, cam) {
   const x = c.x - cam.x, y = c.y - cam.y;
   const dir = c.dir >= 0 ? 1 : -1;
   const hop = c.moving ? Math.abs(Math.sin(c.walk * 2.6)) : 0;
@@ -2318,7 +2326,7 @@ function drawCritter(ctx, S, c, cam) {
 // Pip: a thumb-sized winged light with opinions, drawn over the dark she
 // helps to hold back. She was always chibi; the rest of the Hollow has
 // merely caught up with her. Her glow widens as she grows (see lightList).
-function drawPip(ctx, S, cam) {
+function drawPipVector(ctx, S, cam) {
   const pip = S.pip;
   const x = pip.x - cam.x, y = pip.y - cam.y;
   const glowR = 17 + 2 * ((S.pipLevel || 1) - 1); // a ripened sprite burns a little wider
@@ -2794,7 +2802,7 @@ const hexA = (hex, a) => {
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
 };
 
-function drawPlayer(ctx, S, cam) {
+function drawPlayerVector(ctx, S, cam) {
   const p = S.player;
   const x = p.x - cam.x, y = p.y - cam.y;
   const blink = p.invuln > 0 && Math.floor(S.time * 14) % 2 === 0;
@@ -2939,7 +2947,7 @@ function drawPlayer(ctx, S, cam) {
   ctx.restore();
 }
 
-function drawShade(ctx, S, sh, cam) {
+function drawShadeVector(ctx, S, sh, cam) {
   const x = sh.x - cam.x, y = sh.y - cam.y;
   const dir = sh.dir >= 0 ? 1 : -1;
   const stalker = sh.kind === 'stalker';
@@ -2995,7 +3003,7 @@ function drawShade(ctx, S, sh, cam) {
 
 // A Night Wraith: a tattered white shroud with long arms and a face that is
 // mostly absence. It moves like laundry in a gale and dies like it, too.
-function drawWraith(ctx, S, sh, cam) {
+function drawWraithVector(ctx, S, sh, cam) {
   const x = sh.x - cam.x, y = sh.y - cam.y;
   const dir = sh.dir >= 0 ? 1 : -1;
   ctx.save();
@@ -3050,7 +3058,7 @@ function drawWraith(ctx, S, sh, cam) {
 
 // The Fen Lurker: Mirefen standing up. A moss-humped brute with arms like
 // roots and eyes like drowned lanterns, in no hurry at all.
-function drawLurker(ctx, S, sh, cam) {
+function drawLurkerVector(ctx, S, sh, cam) {
   const x = sh.x - cam.x, y = sh.y - cam.y;
   const dir = sh.dir >= 0 ? 1 : -1;
   ctx.save();
@@ -3100,7 +3108,7 @@ function drawLurker(ctx, S, sh, cam) {
 // The Frost Revenant: Frostmere's grief, walking upright. A tall bell of
 // old snow with arms of rime, a crown of icicles, and eyes lit like deep
 // ice from beneath. Frost smokes off it wherever it stands.
-function drawRevenant(ctx, S, sh, cam) {
+function drawRevenantVector(ctx, S, sh, cam) {
   const x = sh.x - cam.x, y = sh.y - cam.y;
   const dir = sh.dir >= 0 ? 1 : -1;
   ctx.save();
@@ -3163,7 +3171,7 @@ function drawRevenant(ctx, S, sh, cam) {
 // The Dune Stinger: a scorpion the size of a dog, sand over amber, with a
 // tail that thinks for itself. Buried, it is only a mound and that tail's
 // patient tip — the dunes' way of smiling.
-function drawStinger(ctx, S, sh, cam) {
+function drawStingerVector(ctx, S, sh, cam) {
   const x = sh.x - cam.x, y = sh.y - cam.y;
   const dir = sh.dir >= 0 ? 1 : -1;
   ctx.save();
@@ -3236,7 +3244,7 @@ function drawStinger(ctx, S, sh, cam) {
 // The Mire Spitter: Mirefen squatting. A mottled green mound with eyes on
 // stalks and a throat sac that swells as the next mouthful of gloom
 // gathers — watch the sac, and you know when to step aside.
-function drawSpitter(ctx, S, sh, cam) {
+function drawSpitterVector(ctx, S, sh, cam) {
   const x = sh.x - cam.x, y = sh.y - cam.y;
   const dir = sh.dir >= 0 ? 1 : -1;
   ctx.save();
@@ -3287,7 +3295,7 @@ function drawSpitter(ctx, S, sh, cam) {
 // The Ember Hulk: a mountain that walks. Basalt shoulders, cracks where
 // the ember shows through, arms like felled trees — raised high, with the
 // ground itself ringed in warning, while its slam gathers.
-function drawHulk(ctx, S, sh, cam) {
+function drawHulkVector(ctx, S, sh, cam) {
   const x = sh.x - cam.x, y = sh.y - cam.y;
   const dir = sh.dir >= 0 ? 1 : -1;
   ctx.save();
@@ -3362,7 +3370,7 @@ function drawHulk(ctx, S, sh, cam) {
 // ---------------- the Lost Ones, in person -----------------------------------
 // One painter per lost soul, hostile or won-over; a wavering one kneels,
 // and a converted one walks in a small dawn of her own colour.
-function drawLostFigure(ctx, S, fig, cam) {
+function drawLostFigureVector(ctx, S, fig, cam) {
   const def = fig.def;
   const x = fig.x - cam.x, y = fig.y - cam.y;
   const dir = fig.dir >= 0 ? 1 : -1;
@@ -3425,7 +3433,7 @@ function drawLostFigure(ctx, S, fig, cam) {
 // colour, its element worn as a glow at the weapon hand, and its name
 // above — guests are introduced. The glade's sprites are small winged
 // lights; the Wilds' hedgewitch carries green and a mending sparkle.
-function drawAidFigure(ctx, S, a, cam) {
+function drawAidFigureVector(ctx, S, a, cam) {
   const x = a.x - cam.x, y = a.y - cam.y;
   const dir = a.dir >= 0 ? 1 : -1;
   const bob = Math.sin(S.time * 2.1 + a.phase * 3) * 0.8;
@@ -6451,7 +6459,7 @@ function drawSkillTree(ctx, S) {
 // Before the calling, the person: the Hollow asks once who carries the
 // lantern — a woman or a man — and remembers. Two figures stand side by
 // side in the new chibi manner, long hair or short, under the same hood.
-function drawGenderSelect(ctx, S) {
+function drawGenderSelectVector(ctx, S) {
   ctx.fillStyle = 'rgba(5,7,16,0.82)';
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
   ctx.textAlign = 'center';
@@ -6653,4 +6661,1620 @@ function drawTraitSelect(ctx, S) {
       : `Choose ${2 - n} more — ${n} of 2 held`,
     VIEW_W / 2, y0 + 9 * rowH + 26);
   ctx.textAlign = 'left';
+}
+
+
+// ================= part 5: the pixel grammar =================================
+// The Hollow's people, redrawn a third time — now as true pixel art, in
+// the manner of the little knight-tales' sprites: every figure is painted
+// once, pixel by pixel, into a small offscreen canvas at native size
+// (people on a 34×30 grid), given a baked dark outline, cached, and then
+// blitted at ×2 with smoothing off, so the grid stays crisp at a glance.
+// Moe is a discipline here: eyes a full four pixels tall with the
+// highlight left in, blush at the cheek, hair with a shine band, and
+// silhouettes that read across the field — ears, wings, horns, tails.
+// The painters below are the game's character painters now; the part-4
+// vector figures survive beside them, renamed *Vector, as the record of
+// the previous manner (nothing calls them). Everything around the
+// figures — glows, labels, bars, the lantern and the swinging weapon —
+// stays vector, exactly as it was. Per-frame cost is a handful of
+// blits: the pixels are paid for once, at first sight.
+const PXS = 2; // screen pixels per sprite pixel, for people-sized sprites
+const PX_LINE = '#221826'; // the outline every sprite is baked in
+const pxCache = new Map();
+function pxGet(key, build) {
+  let s = pxCache.get(key);
+  if (!s) { s = build(); pxCache.set(key, s); }
+  return s;
+}
+function pxOutlined(cv, col) {
+  const sil = document.createElement('canvas');
+  sil.width = cv.width; sil.height = cv.height;
+  const sg = sil.getContext('2d');
+  sg.drawImage(cv, 0, 0);
+  sg.globalCompositeOperation = 'source-in';
+  sg.fillStyle = col; sg.fillRect(0, 0, cv.width, cv.height);
+  const out = document.createElement('canvas');
+  out.width = cv.width + 2; out.height = cv.height + 2;
+  const og = out.getContext('2d');
+  for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+    if (dx || dy) og.drawImage(sil, 1 + dx, 1 + dy);
+  }
+  og.drawImage(cv, 1, 1);
+  return out;
+}
+function pxFlashOf(img) {
+  const f = document.createElement('canvas');
+  f.width = img.width; f.height = img.height;
+  const fg = f.getContext('2d');
+  fg.drawImage(img, 0, 0);
+  fg.globalCompositeOperation = 'source-in';
+  fg.fillStyle = '#fff3c4'; fg.fillRect(0, 0, f.width, f.height);
+  return f;
+}
+// Paint a sprite: paint(P) plots native pixels (P.p a point, P.r a block,
+// P.row a run). The record's anchor (ax, ay) is the native point that sits
+// on the figure's ground point when blitted — for people, the middle of
+// the last row but one, so a blit at (x, y + 11) stands them exactly
+// where the vector figures stood.
+function pxMake(w, h, paint, o = {}) {
+  const cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  const g = cv.getContext('2d');
+  const P = {
+    p(x, y, c) { g.fillStyle = c; g.fillRect(x | 0, y | 0, 1, 1); },
+    r(x, y, rw, rh, c) { g.fillStyle = c; g.fillRect(x | 0, y | 0, rw | 0, rh | 0); },
+    row(y, x1, x2, c) { g.fillStyle = c; g.fillRect(x1 | 0, y | 0, x2 - x1 + 1, 1); },
+  };
+  paint(P);
+  let img = cv, pad = 0;
+  if (!o.noOutline) { img = pxOutlined(cv, o.outline || PX_LINE); pad = 1; }
+  return {
+    img, flash: pxFlashOf(img),
+    ax: (o.ax !== undefined ? o.ax : w / 2) + pad,
+    ay: (o.ay !== undefined ? o.ay : h - 1) + pad,
+    sc: o.sc || PXS,
+  };
+}
+function pxBlit(ctx, spr, x, gy, o = {}) {
+  const sc = spr.sc * (o.scMul || 1);
+  const w = spr.img.width * sc, h = spr.img.height * sc;
+  const dx = x - spr.ax * sc + (o.dx || 0), dy = gy - spr.ay * sc + (o.dy || 0);
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  if (o.alpha !== undefined) ctx.globalAlpha = o.alpha;
+  const img = o.flash ? spr.flash : spr.img;
+  if (o.flip) {
+    ctx.translate(dx + w, dy); ctx.scale(-1, 1);
+    ctx.drawImage(img, 0, 0, w, h);
+  } else {
+    ctx.drawImage(img, dx, dy, w, h);
+  }
+  ctx.restore();
+  ctx.imageSmoothingEnabled = true;
+}
+// The shared letters of the grammar. The head box is rows 3–14, columns
+// 11–22 of the 34×30 grid: a great round lamp of a head, near half the
+// figure, as the manner demands.
+function pxHead(P, skin) {
+  P.row(3, 13, 20, skin);
+  P.row(4, 12, 21, skin);
+  P.r(11, 5, 12, 8, skin);
+  P.row(13, 12, 21, skin);
+  P.row(14, 13, 20, skin);
+}
+// The face in the box: eyes four pixels tall — white, a tall iris with a
+// lighter crown, the pupil, and two highlights, the great one left in —
+// brows, blush, and a mouth of the requested temper. opt: { iris,
+// irisTop, slit, closed, glow, mouth, brow, noBlush, noBrows, blushCol }
+function pxFace(P, o = {}) {
+  const line = '#33222a';
+  if (o.closed) {
+    P.row(10, 13, 15, line); P.row(10, 19, 21, line);
+  } else if (o.glow) {
+    for (const ex of [13, 19]) { P.r(ex, 8, 3, 4, o.glow); P.p(ex, 8, '#ffffff'); }
+  } else {
+    for (const ex of [13, 19]) {
+      P.r(ex, 8, 3, 4, '#fffdf4');
+      P.r(ex, 9, 3, 3, o.iris || '#3a2c22');
+      P.row(9, ex, ex + 2, o.irisTop || o.iris || '#3a2c22');
+      if (o.slit) P.r(ex + 1, 9, 1, 3, '#17121c');
+      else { P.p(ex + 1, 10, '#17121c'); P.p(ex + 1, 11, '#17121c'); }
+      P.p(ex, 9, '#ffffff'); // the great highlight, always left in
+      P.p(ex + 2, 11, 'rgba(255,255,255,0.85)');
+      P.row(7, ex, ex + 2, line); // the lash line
+    }
+  }
+  if (!o.noBrows) {
+    const b = o.brow || '#4a3626';
+    P.row(6, 13, 15, b); P.row(6, 19, 21, b);
+  }
+  if (!o.noBlush) {
+    const bl = o.blushCol || '#f09a92';
+    P.row(11, 10, 11, bl); P.row(11, 22, 23, bl);
+    P.p(10, 12, bl); P.p(23, 12, bl);
+  }
+  const m = o.mouth || 'smile', mc = '#7a342c';
+  if (m === 'flat') P.row(13, 16, 18, mc);
+  else if (m === 'o') P.p(17, 13, mc);
+  else if (m === 'smug') { P.p(17, 13, mc); P.p(18, 12, mc); }
+  else if (m === 'frown') { P.p(16, 14, mc); P.p(17, 13, mc); P.p(18, 14, mc); }
+  else { P.p(16, 13, mc); P.p(17, 14, mc); P.p(18, 13, mc); }
+}
+// Two legs in two tempers: together, or mid-stride.
+function pxLegs(P, frame, cloth, boot) {
+  if (frame) {
+    P.r(12, 25, 3, 3, cloth); P.r(19, 25, 3, 3, cloth);
+    P.r(11, 28, 4, 2, boot); P.r(19, 28, 4, 2, boot);
+  } else {
+    P.r(13, 25, 3, 3, cloth); P.r(18, 25, 3, 3, cloth);
+    P.r(13, 28, 3, 2, boot); P.r(18, 28, 3, 2, boot);
+  }
+}
+
+// ---- the keeper, in pixels ---------------------------------------------------
+// Variants by palette: gender, the calling's cloak and trim, the armour
+// worn over it (the Mantle by its awakening), and the stride's two
+// frames. The lantern and the weapon stay vector, in the painter below —
+// a held thing should swing like a held thing.
+const ARMOUR_TINT_PX = {
+  barkplate: ['#7a5a34', '#96754a'], frostweave: ['#a8c4de', '#d3e4f2'],
+  'lurker-hide': ['#5d7a44', '#74925a'], dawnplate: ['#cfc088', '#ece0ac'],
+};
+const MANTLE_TINT_PX = [['#6a5a72', '#857490'], ['#7a5a52', '#9a7a68'], ['#8a6a4a', '#c9a86a'], ['#a8842e', '#ffd98a']];
+function sprKeeperFor(gender, clsId, armId, tier, frame) {
+  const clsDef = clsId && CLASS_BY_ID[clsId];
+  const cloak = (clsDef && clsDef.cloak) || '#54603a';
+  const trim = (clsDef && clsDef.color) || '#d8b25c';
+  const key = `keeper:${gender}:${clsId || 'none'}:${armId || 'none'}:${armId === 'keeper-mantle' ? tier : 0}:${frame}`;
+  return pxGet(key, () => pxMake(34, 30, (P) => {
+    const female = gender !== 'm';
+    // the hood, a rim behind the head
+    P.r(9, 2, 16, 3, '#274e4a'); P.r(9, 5, 2, 9, '#274e4a'); P.r(23, 5, 2, 9, '#274e4a');
+    // a woman's hair falls behind the body, clasped in gold
+    if (female) {
+      P.r(9, 10, 3, 14, '#4a3226'); P.r(22, 10, 3, 14, '#4a3226');
+      P.p(10, 21, '#d8b25c'); P.p(23, 21, '#d8b25c');
+    }
+    pxLegs(P, frame, '#26343a', '#1a2329');
+    // the cloak: the calling's colour, its trim at hem and front
+    P.r(11, 15, 12, 10, cloak);
+    P.r(21, 15, 2, 10, cloak); // a breath of shade down the right side
+    P.row(24, 11, 22, trim);
+    P.r(17, 16, 1, 8, trim);
+    // the scarf, red as ever
+    P.r(11, 15, 12, 2, '#c8402f');
+    // armour worn over the cloak tints the chest
+    const tint = armId === 'keeper-mantle' ? MANTLE_TINT_PX[tier || 0]
+      : ARMOUR_TINT_PX[armId];
+    if (tint) {
+      P.r(13, 17, 8, 6, tint[0]);
+      P.row(17, 13, 20, tint[1]);
+      P.row(20, 13, 20, 'rgba(30,24,18,0.35)');
+      if (armId === 'keeper-mantle' && (tier || 0) >= 2) P.p(17, 19, '#ffdc82');
+    }
+    pxHead(P, '#e8c39a');
+    // hair, as they chose to be: a fringe with its shine band, and for
+    // the keeper as a woman the two falls over the shoulders
+    P.r(11, 3, 12, 2, '#4a3226');
+    P.row(4, 11, 22, '#63452e'); // the shine band
+    if (female) { P.r(10, 5, 2, 8, '#4a3226'); P.r(22, 5, 2, 8, '#4a3226'); }
+    else { P.r(10, 5, 2, 3, '#4a3226'); P.r(22, 5, 2, 3, '#4a3226'); }
+    pxFace(P, { iris: '#3a5a54', irisTop: '#5f8a80', brow: '#3a281c' });
+  }));
+}
+const sprKeeper = (S, frame) => sprKeeperFor(S.gender === 'm' ? 'm' : 'f', S.cls, S.gear && S.gear.armour, S.relicTier || 0, frame);
+
+// The keeper, in person (pixel edition): the attunement's aura and the
+// shadow stay vector; the figure is a blit; the lantern, the Arm's
+// smoulder and the swinging weapon ride over it as they always did.
+function drawPlayer(ctx, S, cam) {
+  const p = S.player;
+  const x = p.x - cam.x, y = p.y - cam.y;
+  const blink = p.invuln > 0 && Math.floor(S.time * 14) % 2 === 0;
+  ctx.save();
+  if (blink) ctx.globalAlpha = 0.45;
+  const attCol = ELEMENT_COLORS[S.attune || 'fire'] || '#ffd98a';
+  const auraR = 25 + Math.sin(S.time * 2.4) * 1.6;
+  const ag = ctx.createRadialGradient(x, y - 10, 2, x, y - 10, auraR);
+  ag.addColorStop(0, hexA(attCol, 0.20));
+  ag.addColorStop(1, hexA(attCol, 0));
+  ctx.fillStyle = ag;
+  ctx.beginPath(); ctx.arc(x, y - 10, auraR, 0, Math.PI * 2); ctx.fill();
+  shadow(ctx, x, y + 10, 13, 5);
+  const bob = p.moving ? Math.abs(Math.sin(p.walk * 2.4)) * 1.3 : Math.sin(S.time * 2) * 0.5;
+  const frame = p.moving ? (Math.floor(p.walk * 2.4 / Math.PI) % 2) : 0;
+  pxBlit(ctx, sprKeeper(S, frame), x, y + 11, { dy: -bob });
+  ctx.save();
+  ctx.translate(0, -bob);
+  // lantern, held out to the facing side
+  const lx = x + p.dir * 13, ly = y - 6 + (p.moving ? Math.sin(p.walk * 2.4) * 1.6 : Math.sin(S.time * 2) * 0.8);
+  ctx.strokeStyle = '#3a3f45'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(x + p.dir * 7, y - 10); ctx.lineTo(lx, ly - 5); ctx.stroke();
+  ctx.fillStyle = '#3a3f45';
+  ctx.fillRect(lx - 4, ly - 5, 8, 11);
+  ctx.fillStyle = '#ffd98a';
+  ctx.fillRect(lx - 2.4, ly - 2.6, 4.8, 6);
+  ctx.fillStyle = '#fff3c4';
+  ctx.fillRect(lx - 1.2, ly - 1.2, 2.4, 3);
+  // the weapon, carried in the other hand — and, mid-swing, riding the
+  // arc of the blow itself, turned to point the way the blow is travelling
+  const wg = S.gear && S.gear.weapon && GEAR[S.gear.weapon];
+  if (wg && wg.relic && p.swingT <= 0) {
+    const tierGlow = [0.10, 0.16, 0.24, 0.34][S.relicTier || 0];
+    const wg2 = ctx.createRadialGradient(x - p.dir * 11, y - 1, 1, x - p.dir * 11, y - 1, 13);
+    wg2.addColorStop(0, hexA(ELEMENT_COLORS[wg.elem] || '#ffd98a', tierGlow));
+    wg2.addColorStop(1, hexA(ELEMENT_COLORS[wg.elem] || '#ffd98a', 0));
+    ctx.fillStyle = wg2;
+    ctx.beginPath(); ctx.arc(x - p.dir * 11, y - 1, 13, 0, Math.PI * 2); ctx.fill();
+  }
+  if (wg && p.swingT <= 0) drawWeaponShape(ctx, wg.type, wg.elem, x - p.dir * 11, y - 1, 1.05);
+  if (p.swingT > 0) {
+    const sa = p.swingAng || 0;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, p.swingT / 0.18) * 0.75;
+    ctx.strokeStyle = ELEMENT_COLORS[p.swingElem] || '#ffe9a8';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(x, y - 4, 30, sa - 0.95, sa + 0.95); ctx.stroke();
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.arc(x, y - 4, 23, sa - 0.8, sa + 0.8); ctx.stroke();
+    ctx.restore();
+    if (wg) {
+      ctx.save();
+      ctx.translate(x, y - 4);
+      ctx.rotate(sa + Math.PI / 4);
+      drawWeaponShape(ctx, wg.type, wg.elem, 25, 0, 1.15);
+      ctx.restore();
+    }
+  }
+  ctx.restore(); // the body's bob
+  ctx.restore();
+}
+
+// The choosing of who carries the lantern (pixel edition): the same two
+// cards, the same words — but the figures standing for inspection are
+// the keeper's own sprites now, lantern-glow and blade and all.
+function drawGenderSelect(ctx, S) {
+  ctx.fillStyle = 'rgba(5,7,16,0.82)';
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  ctx.textAlign = 'center';
+  try { ctx.letterSpacing = '4px'; } catch { /* as above */ }
+  ctx.font = 'bold 30px Georgia, serif';
+  ctx.fillStyle = '#f7e8bd';
+  ctx.fillText('WHO CARRIES THE LANTERN?', VIEW_W / 2, 84);
+  try { ctx.letterSpacing = '0px'; } catch { /* as above */ }
+  ctx.font = '13px system-ui, sans-serif';
+  ctx.fillStyle = 'rgba(245,240,220,0.8)';
+  ctx.fillText('The Hollow does not mind. It asks only so it may picture you rightly — in every dusk,', VIEW_W / 2, 110);
+  ctx.fillText('every portrait, every retelling. Press 1 or F — or 2 or M — or click a figure.', VIEW_W / 2, 128);
+
+  const figure = (cx, cy, gender) => {
+    shadow(ctx, cx, cy + 34, 20, 6);
+    pxBlit(ctx, sprKeeperFor(gender, null, null, 0, 0), cx, cy + 34, { scMul: 1.45 });
+    // the lantern, held at the side, already lit
+    const glow = ctx.createRadialGradient(cx + 24, cy + 6, 2, cx + 24, cy + 6, 22);
+    glow.addColorStop(0, 'rgba(255,214,130,0.55)');
+    glow.addColorStop(1, 'rgba(255,214,130,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath(); ctx.arc(cx + 24, cy + 6, 22, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffd98a';
+    ctx.fillRect(cx + 21.4, cy + 1, 5.2, 8);
+    ctx.strokeStyle = '#8a6f3c'; ctx.lineWidth = 1.2; ctx.strokeRect(cx + 21.4, cy + 1, 5.2, 8);
+    drawWeaponShape(ctx, 'blade', 'fire', cx - 22, cy + 8, 1.15);
+  };
+
+  const cw = 250, ch = 300, gap = 40;
+  const x0 = (VIEW_W - (cw * 2 + gap)) / 2, y0 = 152;
+  const cards = [
+    { g: 'f', key: '1 · F', title: 'THE KEEPER, A WOMAN', line: 'Long hair under the hood, and the dark', line2: 'has never once mistaken her for prey.' },
+    { g: 'm', key: '2 · M', title: 'THE KEEPER, A MAN', line: 'Short-cropped and lantern-steady;', line2: 'the dark is welcome to try its luck.' },
+  ];
+  cards.forEach((cd, i) => {
+    const x = x0 + i * (cw + gap);
+    rr(ctx, x, y0, cw, ch, 12);
+    ctx.fillStyle = 'rgba(10,12,20,0.92)'; ctx.fill();
+    ctx.strokeStyle = '#d8b25c'; ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.font = 'bold 22px system-ui, sans-serif';
+    ctx.fillStyle = '#d8b25c';
+    ctx.fillText(cd.key, x + cw / 2, y0 + 36);
+    figure(x + cw / 2, y0 + 112, cd.g);
+    ctx.font = 'bold 16px Georgia, serif';
+    ctx.fillStyle = '#f5f0dc';
+    ctx.fillText(cd.title, x + cw / 2, y0 + 196);
+    ctx.font = 'italic 11.5px Georgia, serif';
+    ctx.fillStyle = 'rgba(245,240,220,0.65)';
+    ctx.fillText(cd.line, x + cw / 2, y0 + 224);
+    ctx.fillText(cd.line2, x + cw / 2, y0 + 240);
+    ctx.font = '11px system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(245,240,220,0.55)';
+    ctx.fillText('The same lantern, the same road —', x + cw / 2, y0 + 272);
+    ctx.fillText('only the telling differs.', x + cw / 2, y0 + 288);
+  });
+  ctx.font = '12px system-ui, sans-serif';
+  ctx.fillStyle = 'rgba(245,240,220,0.55)';
+  ctx.fillText('Then: your calling, and two traits of your nature. The Hollow keeps all three answers.', VIEW_W / 2, y0 + ch + 30);
+  ctx.textAlign = 'left';
+}
+
+// ---- the Hollow's people, in pixels -------------------------------------------
+// Moss the herbalist: green cloak, a hat wide enough to garden in, and a
+// basket that is never quite empty — hers are the only legs in the
+// village that actually walk anywhere, so she keeps both stride frames.
+function sprMoss(frame) {
+  return pxGet(`moss:${frame}`, () => pxMake(34, 30, (P) => {
+    // the basket, on her left arm: woven brown, and never empty
+    P.r(2, 18, 7, 6, '#8a613c');
+    P.row(18, 2, 8, '#6e4c2c');
+    P.p(4, 19, '#d63b47'); P.p(6, 19, '#7dd87d'); P.p(5, 20, '#e58bb1');
+    pxLegs(P, frame, '#2c2420', '#241c16');
+    // the cloak, garden green, with its rope belt
+    P.r(11, 15, 12, 10, '#3f7a35');
+    P.r(21, 15, 2, 10, '#356b2c');
+    P.row(20, 11, 22, '#c9a86a');
+    P.r(9, 16, 2, 7, '#356b2c'); P.r(23, 16, 2, 7, '#356b2c'); // arms
+    P.p(10, 23, '#e8c39a'); P.p(23, 23, '#e8c39a'); // hands
+    pxHead(P, '#e8c39a');
+    // brown hair escaping the hat, and the great hat itself
+    P.r(10, 5, 2, 7, '#5d4028'); P.r(22, 5, 2, 7, '#5d4028');
+    P.row(4, 3, 30, '#5d7a2e'); // the brim, wide enough to garden in
+    P.r(11, 1, 12, 3, '#6d8a35');
+    P.row(1, 13, 20, '#7d9a40');
+    P.p(26, 3, '#e58bb1'); P.p(27, 4, '#e58bb1'); P.p(26, 4, '#d63b47'); // a flower in the brim
+    pxFace(P, { iris: '#4a6a2a', irisTop: '#7a9a4a', brow: '#4a3018' });
+  }));
+}
+function drawMoss(ctx, S, cam) {
+  const m = S.npc.moss;
+  const x = m.x - cam.x, y = m.y - cam.y;
+  const bob = m.moving ? Math.abs(Math.sin(m.walk * 2.4)) * 1.6 : Math.sin(S.time * 1.8) * 0.7;
+  shadow(ctx, x, y + 10, 12, 4.6);
+  const frame = m.moving ? (Math.floor(m.walk * 2.4 / Math.PI) % 2) : 0;
+  pxBlit(ctx, sprMoss(frame), x, y + 11, { dy: -bob * 0.4 });
+}
+
+// Seraphine, Duchess of the Ember Court: a grand gown, hair swept up
+// with a bun, and the brooch that has outlived its court. Her fan stays
+// vector — a fan that never rests should flutter like one.
+function sprSera() {
+  return pxGet('sera', () => pxMake(34, 30, (P) => {
+    // the gown: narrow at the waist, grand at the hem, gold at both
+    P.r(13, 15, 8, 3, '#7c2145');
+    P.r(12, 18, 10, 4, '#7c2145');
+    P.r(11, 22, 12, 4, '#7c2145');
+    P.r(9, 26, 16, 4, '#7c2145');
+    P.r(11, 18, 3, 11, '#93355c'); // the cel shade, worn on the left as ever
+    P.row(15, 13, 20, '#d8b25c');
+    P.row(28, 10, 23, '#d8b25c');
+    P.r(10, 16, 2, 6, '#93355c'); P.r(22, 16, 2, 6, '#93355c'); // sleeves
+    // the brooch that will one day change hands
+    P.p(17, 17, '#bfeaff'); P.p(16, 18, '#bfeaff'); P.p(18, 18, '#bfeaff'); P.p(17, 19, '#bfeaff'); P.p(17, 18, '#ffffff');
+    pxHead(P, '#f0d7c8');
+    // styled hair, swept up, with the bun and its gold pin
+    P.r(11, 3, 12, 2, '#2a2030');
+    P.r(10, 5, 2, 4, '#2a2030'); P.r(22, 5, 2, 4, '#2a2030');
+    P.r(12, 0, 5, 3, '#2a2030'); // the bun
+    P.p(13, 1, '#d8b25c');
+    pxFace(P, { iris: '#7c2145', irisTop: '#b44a74', mouth: 'smug', noBlush: true, brow: '#241a28' });
+  }));
+}
+function drawSera(ctx, S, cam) {
+  const seat = S.world.pavilion.seat;
+  const x = seat.x - cam.x, y = seat.y - cam.y + Math.sin(S.time * 1.3) * 0.6;
+  shadow(ctx, x, y + 12, 17, 5);
+  pxBlit(ctx, sprSera(), x, y + 12, {});
+  // the fan, fluttering at court speed, and the arm that holds it
+  const fx = x + 15, fy = y - 13, fa = -0.5 + Math.sin(S.time * 2.4) * 0.16;
+  ctx.strokeStyle = '#f0d7c8'; ctx.lineWidth = 2.6; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(x + 9, y - 16); ctx.lineTo(fx - 1, fy + 1); ctx.stroke();
+  ctx.save();
+  ctx.translate(fx, fy); ctx.rotate(fa);
+  ctx.fillStyle = '#e8d9b0';
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, 10.5, -Math.PI * 0.86, -Math.PI * 0.14); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#b39b5e'; ctx.lineWidth = 1;
+  for (let i = 0; i < 4; i++) {
+    const a = -Math.PI * (0.78 - i * 0.18);
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * 10, Math.sin(a) * 10); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// Bram, the keeper who failed: a pale shape by the beacon, more memory
+// than man. No outline is baked into a ghost — he is drawn soft, at a
+// ghost's alpha, and where his legs should be there are only wisps:
+// three trailing tongues of the man, swaying in two frames.
+function sprBram(frame) {
+  return pxGet(`bram:${frame}`, () => pxMake(34, 30, (P) => {
+    // the long pale cloak, dissolving where the legs would be
+    P.r(11, 14, 12, 12, '#aebfd4');
+    P.r(11, 14, 3, 12, '#c3d2e4');
+    P.r(12, 26, 10, 1, '#aebfd4');
+    // the wispy tail of a ghost, in place of legs
+    if (frame === 0) {
+      P.r(12, 27, 2, 3, '#aebfd4'); P.r(16, 27, 3, 2, '#aebfd4'); P.r(21, 27, 2, 3, '#aebfd4');
+    } else {
+      P.r(13, 27, 2, 2, '#aebfd4'); P.r(17, 27, 2, 3, '#aebfd4'); P.r(20, 27, 2, 2, '#aebfd4');
+    }
+    // the hood, roomy around a ghost's great pale head
+    P.r(9, 2, 16, 3, '#cdd9e8'); P.r(9, 5, 2, 9, '#cdd9e8'); P.r(23, 5, 2, 9, '#cdd9e8');
+    pxHead(P, '#eef3fa');
+    pxFace(P, { glow: '#7896be', mouth: 'flat', noBlush: true, noBrows: true });
+  }, { noOutline: true }));
+}
+function drawBram(ctx, S, cam) {
+  const bp = bramXY(S);
+  const x = bp.x - cam.x, y = bp.y - cam.y + Math.sin(S.time * 1.5) * 2.4;
+  ctx.fillStyle = 'rgba(160,180,205,0.20)';
+  ctx.beginPath(); ctx.ellipse(x, y + 13, 12, 3.6, 0, 0, Math.PI * 2); ctx.fill();
+  const frame = Math.floor(S.time * 1.6) % 2;
+  pxBlit(ctx, sprBram(frame), x, y + 13, { alpha: 0.55 });
+  // his lantern, held low — its glow is drawn by the darkness pass
+  const lx = x + 12, ly = y - 2 + Math.sin(S.time * 1.7) * 1.1;
+  ctx.strokeStyle = 'rgba(120,134,156,0.85)'; ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.moveTo(x + 6, y - 12); ctx.lineTo(lx, ly - 4); ctx.stroke();
+  ctx.fillStyle = 'rgba(90,102,122,0.9)';
+  ctx.fillRect(lx - 3.4, ly - 4, 6.8, 9.4);
+  ctx.fillStyle = 'rgba(207,227,255,0.9)';
+  ctx.fillRect(lx - 1.9, ly - 1.8, 3.8, 5);
+}
+
+// Yuki, the Frost Shrine Maiden: white and crimson, long dark hair under
+// a crimson ribbon, and the little bell the frost itself seems to
+// answer — baked into her hand now, wand, rings and all.
+function sprYuki() {
+  return pxGet('yuki', () => pxMake(34, 30, (P) => {
+    // long hair, behind everything: a dark fall to her waist and below
+    P.r(9, 6, 16, 21, '#23202b');
+    // the crimson hakama: a wide skirt of folded pleats
+    P.r(12, 20, 10, 3, '#a52a30');
+    P.r(10, 23, 14, 3, '#a52a30');
+    P.r(9, 26, 16, 4, '#a52a30');
+    P.p(13, 24, '#7c1d24'); P.p(17, 25, '#7c1d24'); P.p(21, 24, '#7c1d24'); // the pleats
+    // the white top, sleeves falling past her hands
+    P.r(11, 15, 12, 6, '#f2f0ea');
+    P.r(8, 15, 3, 7, '#efece4'); P.r(23, 15, 3, 7, '#efece4');
+    P.p(15, 16, '#c8402f'); P.p(18, 16, '#c8402f'); P.p(17, 17, '#c8402f'); // the crossed collar cords
+    // the bell wand, held low in her right hand: a wand of gold rings
+    P.r(27, 18, 1, 7, '#8a6a48');
+    P.p(27, 17, '#e3b93c'); P.p(26, 19, '#e3b93c'); P.p(28, 19, '#e3b93c'); P.p(27, 21, '#e3b93c');
+    P.p(27, 16, '#fff3c4');
+    pxHead(P, '#f4ddc4');
+    // the hair's front fall, and the crimson ribbon at the side
+    P.r(11, 3, 12, 2, '#23202b');
+    P.row(4, 11, 22, '#37324a'); // the shine band
+    P.r(10, 5, 2, 9, '#23202b'); P.r(22, 5, 2, 9, '#23202b');
+    P.r(25, 1, 3, 2, '#c22f38'); P.r(24, 3, 4, 2, '#c22f38'); P.p(24, 5, '#c22f38'); // the ribbon
+    pxFace(P, { iris: '#3a4a6a', irisTop: '#5f7aa8', brow: '#1c1a24' });
+  }));
+}
+function drawYuki(ctx, S, cam) {
+  const yp = yukiXY(S);
+  const x = yp.x - cam.x, y = yp.y - cam.y;
+  const bob = Math.sin(S.time * 1.6 + 1) * 0.6;
+  shadow(ctx, x, y + 11, 12, 4.2);
+  pxBlit(ctx, sprYuki(), x, y + 11, { dy: -bob * 0.4 });
+  // now and then the bell catches the frost-light, and answers it
+  const btw = hash(Math.floor(S.time * 1.4) + 77);
+  if (btw > 0.62) {
+    ctx.fillStyle = `rgba(230,242,255,${(btw - 0.3).toFixed(3)})`;
+    ctx.beginPath(); ctx.arc(x + 23, y - 19, 1.4, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+// Sally, the Dune Scavenger: fox ears poking clean through the sun
+// scarf, goggles pushed up and ready for business, a satchel heavy with
+// other people's history — and the tail, a fox's banner, big and fluffy
+// and swaying in two frames behind her, white at the end of it.
+function sprSally(frame) {
+  return pxGet(`sally:${frame}`, () => pxMake(34, 30, (P) => {
+    // the great tail first, behind everything, arguing with the wind
+    if (frame === 0) {
+      P.r(1, 20, 7, 8, '#d97c2e'); P.r(2, 18, 5, 2, '#d97c2e');
+      P.r(0, 24, 3, 5, '#f2ede2'); P.p(1, 22, '#f2ede2'); // the white end of it
+    } else {
+      P.r(2, 20, 7, 8, '#d97c2e'); P.r(3, 18, 5, 2, '#d97c2e');
+      P.r(1, 23, 3, 5, '#f2ede2'); P.p(2, 21, '#f2ede2');
+    }
+    // the scarf's own tail, swaying with its owner
+    P.r(frame === 0 ? 7 : 8, 7, 2, 5, '#e07b2a');
+    pxLegs(P, 0, '#5d4a30', '#3a2c1c');
+    // shirt and vest
+    P.r(11, 15, 12, 9, '#e3d3ae');
+    P.r(11, 15, 3, 9, '#4c6e5a'); P.r(20, 15, 3, 9, '#4c6e5a');
+    P.r(9, 16, 2, 6, '#e3d3ae'); P.r(23, 16, 2, 6, '#e3d3ae'); // arms
+    P.p(10, 22, '#d9a066'); P.p(23, 22, '#d9a066');
+    // the satchel, slung across, heavy with other people's history
+    P.r(25, 19, 6, 6, '#8a613c');
+    P.r(25, 19, 6, 2, '#75522f');
+    P.p(28, 21, '#d8b25c');
+    P.p(14, 17, '#6e5133'); P.p(19, 20, '#6e5133'); // the strap, diagonal as ever
+    pxHead(P, '#d9a066');
+    // the sun scarf, wrapped over the hair, with its knot
+    P.r(10, 3, 14, 3, '#e07b2a');
+    P.row(6, 10, 23, '#c96a24');
+    P.p(23, 5, '#e07b2a');
+    // goggles, pushed up on her forehead and ready for business
+    P.r(13, 4, 3, 2, '#5d4a2c'); P.r(18, 4, 3, 2, '#5d4a2c');
+    P.p(14, 4, '#9fc6d8'); P.p(19, 4, '#9fc6d8');
+    // the ears: fox triangles through the scarf, dark at the tips,
+    // pale within — longer now, and proud of it
+    for (const sgn of [-1, 1]) {
+      const bx = sgn < 0 ? 8 : 23;
+      P.r(bx + 1, 0, 2, 2, '#5d3a1e'); // the dark tip
+      P.r(bx, 2, 4, 2, '#d97c2e');
+      P.r(bx, 4, 4, 2, '#d97c2e');
+      P.p(bx + 1, 3, '#f2c9a0'); P.p(bx + 2, 4, '#f2c9a0'); // the pale inner ear
+    }
+    pxFace(P, { iris: '#5a3a1a', irisTop: '#8a5f30', brow: '#4a2c12' });
+    P.p(19, 14, '#ffffff'); // one tooth, proudly
+  }));
+}
+function drawSally(ctx, S, cam) {
+  const sp = sallyXY(S);
+  const x = sp.x - cam.x, y = sp.y - cam.y;
+  const bob = Math.sin(S.time * 2.1 + 2) * 0.7;
+  shadow(ctx, x, y + 11, 12, 4.2);
+  const frame = Math.floor(S.time * 1.8) % 2;
+  pxBlit(ctx, sprSally(frame), x, y + 11, { dy: -bob * 0.4 });
+}
+
+// Lunara, priestess of the moon elves: silver hair, a crescent worn like
+// a small polite crown, and ears a full canvas wide — long, unhurried,
+// and tipped with moonlight violet, so no one mistakes her people.
+function sprLunara() {
+  return pxGet('lunara', () => pxMake(34, 30, (P) => {
+    // the ears first, behind the hair: blades of pale skin to the very
+    // edge of her silhouette, violet at the tips
+    P.row(6, 4, 10, '#f4e9dc'); P.row(7, 2, 10, '#f4e9dc'); P.row(8, 5, 10, '#f4e9dc');
+    P.p(2, 7, '#c9bff0'); P.p(3, 7, '#c9bff0');
+    P.row(6, 23, 29, '#f4e9dc'); P.row(7, 23, 31, '#f4e9dc'); P.row(8, 23, 28, '#f4e9dc');
+    P.p(30, 7, '#c9bff0'); P.p(31, 7, '#c9bff0');
+    // silver hair, behind everything: moonlight that learned to fall
+    P.r(9, 5, 3, 21, '#d5d8e6'); P.r(22, 5, 3, 21, '#d5d8e6');
+    P.r(10, 20, 14, 6, '#c3c7da'); // the fall behind the robe
+    // the pale violet robe: a long bell of cloth, silver at the hem
+    P.r(12, 15, 10, 5, '#8f86c9');
+    P.r(11, 20, 12, 5, '#8f86c9');
+    P.r(9, 25, 16, 5, '#8f86c9');
+    P.r(11, 15, 3, 14, '#a79ede');
+    P.row(20, 11, 22, '#6f66ad'); // the sash
+    P.row(28, 10, 23, '#e8e6f5'); // the silver hem
+    P.r(8, 15, 3, 8, '#847bbf'); P.r(23, 15, 3, 8, '#847bbf'); // sleeves, long and still
+    pxHead(P, '#f4e9dc');
+    // the hair's front fall, with its shine band
+    P.r(11, 3, 12, 2, '#d5d8e6');
+    P.row(4, 11, 22, '#eef0fa');
+    P.r(10, 5, 2, 7, '#d5d8e6'); P.r(22, 5, 2, 7, '#d5d8e6');
+    // the crescent hairpiece: gold horns above her brow
+    P.p(16, 0, '#e6d9a0'); P.p(17, 0, '#e6d9a0'); P.p(15, 1, '#e6d9a0'); P.p(19, 1, '#e6d9a0'); P.p(15, 2, '#e6d9a0'); P.p(19, 2, '#e6d9a0');
+    P.p(17, 16, '#b9aef0'); // a small moonstone at her throat
+    pxFace(P, { iris: '#6f66ad', irisTop: '#a79ede', brow: '#8a86ad' });
+  }));
+}
+function drawLunara(ctx, S, cam) {
+  const lp = lunaraXY(S);
+  const x = lp.x - cam.x, y = lp.y - cam.y;
+  const bob = Math.sin(S.time * 1.4 + 3) * 0.6;
+  shadow(ctx, x, y + 11, 12, 4.2);
+  pxBlit(ctx, sprLunara(), x, y + 11, { dy: -bob * 0.4 });
+}
+
+// Sylvaris, ranger of the wood elves: a leaf-cloak, a quiver riding
+// high, ears shorter than her cousin's and sharper than her tongue, and
+// her bow — yew, strung, patient — baked into her left hand.
+function sprSylvaris() {
+  return pxGet('sylvaris', () => pxMake(34, 30, (P) => {
+    // the quiver, riding her back: brown leather, two fletchings showing
+    P.r(4, 8, 4, 12, '#6e5133');
+    P.p(5, 6, '#8f9a68'); P.p(6, 7, '#8f9a68'); P.p(7, 6, '#e8e2d2'); P.p(7, 7, '#e8e2d2');
+    // the bow, held easy: an arc of yew and a string of pale gut
+    P.r(2, 11, 1, 15, '#6e5133');
+    P.p(3, 12, '#6e5133'); P.p(3, 24, '#6e5133');
+    P.r(4, 13, 1, 11, '#d8d4c4');
+    // wood-elven ears: mid-length blades through the chestnut
+    P.row(6, 5, 10, '#eecfae'); P.row(7, 6, 10, '#eecfae');
+    P.row(6, 23, 28, '#eecfae'); P.row(7, 23, 27, '#eecfae');
+    pxLegs(P, 0, '#3a2e20', '#2c2115');
+    // the leaf cloak: green layers, scalloped like its namesake
+    P.r(11, 14, 12, 11, '#3f6030');
+    P.r(10, 18, 1, 7, '#3f6030'); P.r(23, 18, 1, 7, '#3f6030');
+    P.row(25, 11, 22, '#3f6030');
+    P.p(12, 16, '#557d3e'); P.p(16, 15, '#557d3e'); P.p(20, 16, '#557d3e'); P.p(14, 18, '#557d3e'); P.p(19, 18, '#557d3e'); // leaf scales
+    P.row(14, 14, 19, '#c9a86a'); // a cord at the throat
+    P.r(6, 17, 4, 2, '#3f6030'); // her arm to the bow
+    pxHead(P, '#eecfae');
+    // chestnut hair escaping the hood that isn't there, fringe and falls
+    P.r(11, 3, 12, 2, '#7a4a28');
+    P.row(4, 11, 22, '#9a683c');
+    P.r(10, 5, 2, 8, '#7a4a28'); P.r(22, 5, 2, 8, '#7a4a28');
+    pxFace(P, { iris: '#2e4630', irisTop: '#4a7a4a', brow: '#4a2e16' });
+  }));
+}
+function drawSylvaris(ctx, S, cam) {
+  const rp = sylvarisXY(S);
+  const x = rp.x - cam.x, y = rp.y - cam.y;
+  const bob = Math.sin(S.time * 1.9 + 0.6) * 0.6;
+  shadow(ctx, x, y + 11, 12, 4.2);
+  pxBlit(ctx, sprSylvaris(), x, y + 11, { dy: -bob * 0.4 });
+}
+
+// Kaelith, merchant of the dark elves: ash-grey skin, white hair swept
+// back, a coat cut like a closing argument — and the longest ears in
+// the Hollow, dark-elven blades that reach the edge of the world. A
+// vial of his stock rides between two fingers, as it always did.
+function sprKaelith() {
+  return pxGet('kaelith', () => pxMake(34, 30, (P) => {
+    // dark-elven ears: long blades through the white, grey at the tips
+    P.row(6, 1, 10, '#a3a8b0'); P.row(7, 2, 10, '#a3a8b0'); P.row(8, 4, 10, '#a3a8b0');
+    P.p(1, 6, '#7d838a'); P.p(2, 6, '#7d838a');
+    P.row(6, 23, 32, '#a3a8b0'); P.row(7, 23, 31, '#a3a8b0'); P.row(8, 23, 29, '#a3a8b0');
+    P.p(31, 6, '#7d838a'); P.p(32, 6, '#7d838a');
+    // the high collar, up behind his ears like a held secret
+    P.r(8, 4, 2, 10, '#241f2b'); P.r(24, 4, 2, 10, '#241f2b');
+    // the coat: near-black violet, long, its lining showing at the front
+    P.r(11, 15, 12, 9, '#2c2733');
+    P.r(10, 24, 14, 5, '#2c2733');
+    P.r(16, 16, 2, 13, '#463a5e'); // the lining, and the open front
+    P.row(27, 10, 23, '#57497a'); P.row(28, 10, 23, '#57497a'); // the hem band
+    P.p(14, 18, '#d8b25c'); P.p(14, 21, '#d8b25c'); P.p(14, 24, '#d8b25c'); // three small certainties of brass
+    P.r(23, 16, 2, 5, '#2c2733'); // the raised arm
+    P.p(24, 21, '#a3a8b0');
+    // a vial of his stock, between two fingers
+    P.r(26, 13, 2, 4, '#9a86e0');
+    P.p(26, 12, '#e2dcff'); P.p(27, 14, '#e2dcff');
+    P.r(13, 28, 3, 2, '#1c1820'); P.r(18, 28, 3, 2, '#1c1820'); // boots below the coat
+    pxHead(P, '#a3a8b0');
+    // white hair, swept back from the ash-grey brow in two peaks
+    P.r(11, 2, 12, 3, '#eef0f2');
+    P.p(13, 1, '#eef0f2'); P.p(20, 1, '#eef0f2');
+    P.row(3, 11, 22, '#ffffff');
+    pxFace(P, { iris: '#7a4a8c', irisTop: '#b48ec9', mouth: 'smug', noBlush: true, brow: '#d8d8de' });
+  }));
+}
+function drawKaelith(ctx, S, cam) {
+  const kp = kaelithXY(S);
+  const x = kp.x - cam.x, y = kp.y - cam.y;
+  const bob = Math.sin(S.time * 1.5 + 5) * 0.5;
+  shadow(ctx, x, y + 11, 12, 4.2);
+  pxBlit(ctx, sprKaelith(), x, y + 11, { dy: -bob * 0.4 });
+}
+
+// Aurelia of the winged folk: the wings are the portrait now — two fans
+// of long feathers spanning her whole silhouette, white warmed to gold
+// at the tips, in two frames of a slow perch-flap. Sky-blue dress, gold
+// sash, and feet that point like a dancer's.
+function sprAurelia(frame) {
+  return pxGet(`aurelia:${frame}`, () => pxMake(34, 30, (P) => {
+    // the wings, behind everything: two-tone fans, gold at the flight edge
+    const lift = frame === 0 ? 0 : 3;
+    for (const sgn of [-1, 1]) {
+      const x0 = sgn < 0 ? 0 : 23; // each wing's root at her shoulder
+      P.r(sgn < 0 ? 4 : 24, 5 + lift, 6, 3, '#faf6ea');
+      P.r(sgn < 0 ? 2 : 25, 7 + lift, 7, 3, '#f4efe2');
+      P.r(sgn < 0 ? 0 : 26, 9 + lift, 8, 3, '#efe6d0');
+      P.r(sgn < 0 ? 0 : 27, 12 + lift, 7, 2, '#e3b93c'); // the gold tips
+      P.r(sgn < 0 ? 6 : 25, 4 + lift, 4, 2, '#faf6ea'); // the covert fan
+      void x0;
+    }
+    pxLegs(P, 0, '#f6e3c8', '#e8cba6'); // bare legs, and a dancer's feet
+    // the sky-blue dress, gold at the sash
+    P.r(11, 15, 12, 9, '#7db8dd');
+    P.r(11, 15, 3, 9, '#a5d2ee');
+    P.row(19, 11, 22, '#d8b25c');
+    P.r(9, 16, 2, 5, '#f6e3c8'); P.r(23, 16, 2, 5, '#f6e3c8'); // bare arms
+    pxHead(P, '#f6e3c8');
+    // golden hair, wind-combed, and the circlet that stays on out of habit
+    P.r(11, 3, 12, 2, '#ecd28a');
+    P.row(4, 11, 22, '#f7e8b0');
+    P.r(10, 5, 2, 9, '#ecd28a'); P.r(22, 5, 2, 9, '#ecd28a');
+    P.row(4, 12, 21, '#d8b25c'); // the circlet, over the fringe
+    P.p(17, 4, '#7db8dd');
+    pxFace(P, { iris: '#33506b', irisTop: '#5f87ad', brow: '#8a6a2a' });
+  }));
+}
+function drawAurelia(ctx, S, cam) {
+  const ap = aureliaXY(S);
+  const x = ap.x - cam.x, y = ap.y - cam.y;
+  const bob = Math.sin(S.time * 1.8 + 2) * 1.1; // she perches the way others hover: barely touching
+  shadow(ctx, x, y + 13, 13, 3.6);
+  const frame = Math.floor(S.time * 1.1) % 2;
+  pxBlit(ctx, sprAurelia(frame), x, y + 13, { dy: -bob * 0.5 });
+}
+
+// Faylith, queen of the Glimmer Court: at fairy scale (her sprites blit
+// at ×1.6), with wings grown large, translucent and patterned — a
+// separate sprite behind the body, fluttering in two fast frames — two
+// antenna-like strands of hair, a dress of layered petals, and the wand
+// whose star spends sparks.
+function sprFaylithWings(frame) {
+  return pxGet(`faywings:${frame}`, () => pxMake(34, 20, (P) => {
+    const lift = frame === 0 ? 0 : 3;
+    const glass = 'rgba(240,250,255,0.55)', glass2 = 'rgba(240,250,255,0.38)', vein = 'rgba(247,200,232,0.85)';
+    for (const sgn of [-1, 1]) {
+      const m = (x) => (sgn < 0 ? x : 33 - x);
+      // the great upper wing, fanning up and out
+      P.r(Math.min(m(4), m(13)), 2 + lift, 10, 2, glass);
+      P.r(Math.min(m(2), m(13)), 4 + lift, 12, 2, glass);
+      P.r(Math.min(m(3), m(12)), 6 + lift, 10, 2, glass);
+      // the smaller lower wing
+      P.r(Math.min(m(6), m(12)), 9 + lift, 7, 2, glass2);
+      P.r(Math.min(m(7), m(11)), 11 + lift, 5, 2, glass2);
+      // the pattern: three pink freckles a wing, as a fingerprint
+      P.p(m(6), 4 + lift, vein); P.p(m(9), 5 + lift, vein); P.p(m(7), 7 + lift, vein);
+    }
+  }, { noOutline: true, ay: 10, sc: 1.6 }));
+}
+function sprFaylith() {
+  return pxGet('faylith', () => pxMake(34, 30, (P) => {
+    // golden hair in two long falls
+    P.r(9, 5, 3, 13, '#eec95e'); P.r(22, 5, 3, 13, '#eec95e');
+    pxLegs(P, 0, '#f4ddc4', '#f4ddc4'); // bare legs, and feet that have never touched mud
+    // a dress of layered petals, pink over cream, with a gold sash
+    P.r(12, 15, 10, 5, '#e58bb1');
+    P.r(11, 20, 12, 4, '#e58bb1');
+    P.r(12, 15, 3, 9, '#f7c8e8');
+    P.row(19, 11, 22, '#d8b25c'); // the sash of office
+    P.p(11, 24, '#f2d06b'); P.p(15, 25, '#f2d06b'); P.p(19, 24, '#f2d06b'); P.p(22, 25, '#f2d06b'); // the petal hem
+    P.r(9, 16, 2, 5, '#f4ddc4'); P.r(23, 16, 2, 5, '#f4ddc4'); // bare arms
+    // the wand: a hazel switch tipped with a star
+    P.r(26, 13, 1, 8, '#8a613c');
+    P.p(26, 11, '#ffe98a'); P.p(25, 12, '#ffe98a'); P.p(27, 12, '#ffe98a'); P.p(26, 13, '#ffe98a'); P.p(26, 12, '#fff6d8');
+    pxHead(P, '#f4ddc4');
+    P.r(11, 3, 12, 2, '#f7d774');
+    P.row(4, 11, 22, '#fce98e');
+    // a crown of living blossom, and two antenna-like strands of hair
+    P.p(12, 3, '#e58bb1'); P.p(17, 2, '#e58bb1'); P.p(22, 3, '#e58bb1'); P.p(17, 3, '#f7b731');
+    P.p(14, 1, '#f7d774'); P.p(13, 0, '#f7d774'); P.p(12, 0, '#f2a7d8');
+    P.p(20, 1, '#f7d774'); P.p(21, 0, '#f7d774'); P.p(22, 0, '#f2a7d8');
+    pxFace(P, { iris: '#7a2d4d', irisTop: '#b45a7d', brow: '#a8842e' });
+  }, { outline: 'rgba(90,40,70,0.85)', sc: 1.6 }));
+}
+function drawFaylith(ctx, S, cam) {
+  const fp = faylithXY(S);
+  const x = fp.x - cam.x, y = fp.y - cam.y;
+  const bob = Math.sin(S.time * 2.1 + 0.7) * 2.2 - 2; // she hovers; the ground is a rumour
+  ctx.fillStyle = 'rgba(20,26,16,0.20)';
+  ctx.beginPath(); ctx.ellipse(x, y + 11, 9, 3, 0, 0, Math.PI * 2); ctx.fill();
+  const glow = ctx.createRadialGradient(x, y - 10 + bob, 1, x, y - 10 + bob, 26);
+  glow.addColorStop(0, 'rgba(247,200,232,0.34)');
+  glow.addColorStop(1, 'rgba(247,200,232,0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath(); ctx.arc(x, y - 10 + bob, 26, 0, Math.PI * 2); ctx.fill();
+  const wframe = Math.floor(S.time * 9) % 2;
+  pxBlit(ctx, sprFaylithWings(wframe), x, y + 11 + bob, { dy: -22 });
+  pxBlit(ctx, sprFaylith(), x, y + 11, { dy: bob });
+}
+
+// Kaida of the Ember Kin: horns grown great — basalt, ember-tipped,
+// curving back like a drawn argument — a long dragon tail with ridge
+// plates and a spade tip swaying in two frames, scale patches worn like
+// jewellery she grew, and slit-pupilled ember eyes that miss nothing.
+function sprKaida(frame) {
+  return pxGet(`kaida:${frame}`, () => pxMake(34, 30, (P) => {
+    // the tail first, behind everything: ridged, spade-tipped, opinionated
+    const tx = frame === 0 ? 0 : 1;
+    P.r(1 + tx, 21, 8, 6, '#8a4632');
+    P.r(2 + tx, 19, 5, 2, '#8a4632');
+    P.r(0 + tx, 17, 3, 3, '#6e3524'); // the spade tip
+    P.p(3 + tx, 22, '#c9552e'); P.p(6 + tx, 24, '#c9552e'); P.p(4 + tx, 26, '#c9552e'); // ridge plates
+    // dark red hair in a high tail, down her right side
+    P.r(24, 4, 3, 18, '#6e1f16');
+    pxLegs(P, 0, '#4a3430', '#38261f');
+    P.p(13, 29, '#d8cfc0'); P.p(15, 29, '#d8cfc0'); P.p(19, 29, '#d8cfc0'); P.p(21, 29, '#d8cfc0'); // claws
+    // the scaled torso: ember-red plates, gold at the rim
+    P.r(11, 15, 12, 10, '#a03d26');
+    P.row(15, 11, 22, '#d8b25c');
+    P.p(13, 18, '#7c2c1c'); P.p(17, 18, '#7c2c1c'); P.p(21, 18, '#7c2c1c');
+    P.p(15, 21, '#7c2c1c'); P.p(19, 21, '#7c2c1c'); P.p(13, 24, '#7c2c1c'); P.p(18, 24, '#7c2c1c'); // the scale arcs
+    // one shoulder guard of black basalt, cracked with slow fire
+    P.r(22, 13, 4, 4, '#3f3835');
+    P.p(23, 14, '#ff9a3d'); P.p(24, 15, '#ff9a3d');
+    // arms: scaled to the elbow, ringed with tribute below it
+    P.r(8, 15, 3, 7, '#b85c38'); P.r(23, 16, 2, 6, '#b85c38');
+    P.row(19, 8, 10, '#e3b93c'); P.p(9, 22, '#c98a5e'); P.p(24, 22, '#c98a5e');
+    pxHead(P, '#c98a5e');
+    // the horns: basalt, ember-tipped, curving back over the brow
+    for (const sgn of [-1, 1]) {
+      const bx = sgn < 0 ? 8 : 21;
+      P.r(bx, 3, 5, 3, '#3a3230');
+      P.r(sgn < 0 ? bx - 1 : bx + 3, 1, 3, 3, '#3a3230');
+      P.p(sgn < 0 ? bx - 1 : bx + 5, 0, '#ff7a30'); // the ember tip
+      P.p(sgn < 0 ? bx : bx + 4, 2, '#574c48');
+    }
+    P.r(11, 3, 12, 2, '#6e1f16'); // the fringe of dark red
+    P.row(4, 11, 22, '#8a2a1c');
+    // the temple scales, worn like jewellery she grew
+    P.p(11, 10, '#a03d26'); P.p(10, 11, '#a03d26'); P.p(22, 10, '#a03d26'); P.p(23, 11, '#a03d26');
+    pxFace(P, { iris: '#e8862e', irisTop: '#ffb35c', slit: true, mouth: 'smug', noBlush: true, brow: '#4a1f14' });
+    // scales again, over the face the helper laid (she wears them proud)
+    P.p(11, 10, '#a03d26'); P.p(22, 10, '#a03d26');
+  }));
+}
+function drawKaida(ctx, S, cam) {
+  const kp = kaidaXY(S);
+  const x = kp.x - cam.x, y = kp.y - cam.y;
+  const bob = Math.sin(S.time * 1.4 + 3) * 0.7;
+  shadow(ctx, x, y + 12, 13, 4.4);
+  const frame = Math.floor(S.time * 1.6) % 2;
+  pxBlit(ctx, sprKaida(frame), x, y + 12, { dy: -bob * 0.4, scMul: 1.06 });
+}
+
+// ---- the lamia's pool, and the lamia -------------------------------------------
+// Sessha keeps the fen's hours, as the rules in main.js keep them.
+const sesshaAbout = (S) => S.tod < 0.80 || S.tod >= 0.985;
+const sesshaXY = (S) => S.world.lamiaPool.stand;
+
+// Her site: a steaming pool in a ring of old stones — the water dark and
+// warm, the steam rising at every hour in slow, seeded breaths.
+function drawLamiaPool(ctx, S, cam) {
+  const lp = S.world.lamiaPool;
+  if (!lp) return;
+  const x = lp.x - cam.x, y = lp.y - cam.y;
+  ctx.fillStyle = 'rgba(20,30,22,0.45)';
+  ctx.beginPath(); ctx.ellipse(x, y + 4, lp.rx + 10, lp.ry + 7, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#2c4a3e'; // the pool itself, fen-dark and warm
+  ctx.beginPath(); ctx.ellipse(x, y, lp.rx, lp.ry, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#3a6350';
+  ctx.beginPath(); ctx.ellipse(x - 5, y - 3, lp.rx * 0.66, lp.ry * 0.6, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(168,236,216,0.16)';
+  ctx.beginPath(); ctx.ellipse(x - 9, y - 6, lp.rx * 0.34, lp.ry * 0.3, 0, 0, Math.PI * 2); ctx.fill();
+  for (const st of lp.stones) { // the ring of old stones that keeps her counsel
+    const sx = st.x - cam.x, sy = st.y - cam.y;
+    shadow(ctx, sx, sy + 3, 8 * st.s, 3);
+    ctx.save();
+    ctx.translate(sx, sy); ctx.rotate(st.rot);
+    ctx.fillStyle = '#84898f';
+    ctx.beginPath(); ctx.ellipse(0, -2, 7.6 * st.s, 5.4 * st.s, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.28)';
+    ctx.beginPath(); ctx.ellipse(-1.6, -4, 3.4 * st.s, 2 * st.s, -0.3, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(84,120,58,0.55)'; // the fen moss, claiming its share
+    ctx.beginPath(); ctx.ellipse(2, -1, 3 * st.s, 1.8 * st.s, 0.2, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+  // the steam: three slow breaths, rising and thinning, at every hour
+  for (let i = 0; i < 3; i++) {
+    const ph = (S.time * 0.14 + i * 0.37) % 1;
+    const sx = x + Math.sin(S.time * 0.7 + i * 2.1) * 9 + (i - 1) * 11;
+    const sy = y - 4 - ph * 26;
+    ctx.fillStyle = `rgba(230,245,240,${((1 - ph) * 0.15).toFixed(3)})`;
+    ctx.beginPath(); ctx.arc(sx, sy, 3.6 + ph * 6.4, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+// Sessha, the lamia of Mirefen: a woman's grace above the waist and a
+// great emerald coil below it — ring on ring of scaled muscle, gold-
+// banded, with a curling tail-tip that sways in two frames and a shimmer
+// that walks her scales. Slit-pupilled amber eyes, a gold circlet, small
+// fin-fans at her ears, and a forked tongue she mostly keeps to herself.
+function sprSessha(frame) {
+  return pxGet(`sessha:${frame}`, () => pxMake(36, 34, (P) => {
+    // the tail tip, curling up at her left, gold-banded
+    const ty = frame === 0 ? 0 : 1;
+    P.r(1, 22 + ty, 4, 3, '#3f7a4d');
+    P.r(2, 20 + ty, 3, 2, '#3f7a4d');
+    P.p(2, 21 + ty, '#c9963c'); P.p(4, 23 + ty, '#c9963c');
+    // the coil: ring on ring, widening to the water
+    P.r(11, 24, 14, 2, '#3f7a4d');
+    P.r(9, 26, 18, 2, '#35704a');
+    P.r(6, 28, 24, 3, '#3f7a4d');
+    P.r(3, 31, 30, 3, '#35704a');
+    P.row(28, 7, 28, '#c9963c'); // a band of old gold, worn in the scales
+    P.row(32, 4, 31, 'rgba(0,0,0,0.18)');
+    // the belly plates, paler, down the front of the coil
+    P.r(15, 26, 6, 8, '#8fae7d');
+    P.row(29, 15, 20, 'rgba(0,0,0,0.15)'); P.row(32, 15, 20, 'rgba(0,0,0,0.15)');
+    // scale speckles, and the shimmer that walks them (frame by frame)
+    P.p(10, 29, '#2e5c3a'); P.p(24, 29, '#2e5c3a'); P.p(18, 27, '#2e5c3a'); P.p(27, 32, '#2e5c3a'); P.p(8, 32, '#2e5c3a');
+    P.p(frame === 0 ? 12 : 22, 28, '#c8ecd8'); P.p(frame === 0 ? 25 : 14, 31, '#c8ecd8');
+    // the torso: a fen-green wrap with bronze at its edges
+    P.r(13, 15, 10, 9, '#2f6e5e');
+    P.row(15, 13, 22, '#c9963c');
+    P.row(20, 13, 22, '#c9963c');
+    P.p(15, 17, '#26594c'); P.p(19, 18, '#26594c'); P.p(17, 22, '#26594c'); // scale-work in the weave
+    P.r(11, 16, 2, 6, '#e0aa72'); P.r(23, 16, 2, 6, '#e0aa72'); // bare arms
+    P.row(18, 23, 24, '#c9963c'); // a gold armlet
+    // dark green-black hair, long, behind the shoulders
+    P.r(11, 5, 2, 15, '#1e2b22'); P.r(23, 5, 2, 15, '#1e2b22');
+    // small fin-fans at her ears, fen-green and veined
+    P.r(8, 6, 3, 2, '#63c98a'); P.r(8, 8, 2, 2, '#63c98a'); P.p(9, 7, '#2e5c3a');
+    P.r(25, 6, 3, 2, '#63c98a'); P.r(26, 8, 2, 2, '#63c98a'); P.p(26, 7, '#2e5c3a');
+    // her face, laid for the wider canvas: the head box at columns 13–24
+    P.row(3, 15, 22, '#e0aa72');
+    P.row(4, 14, 23, '#e0aa72');
+    P.r(13, 5, 12, 8, '#e0aa72');
+    P.row(13, 14, 23, '#e0aa72');
+    P.row(14, 15, 22, '#e0aa72');
+    // fringe, and the gold circlet with its fen-green gem
+    P.r(13, 3, 12, 2, '#1e2b22');
+    P.row(4, 13, 24, '#2c4234');
+    P.row(4, 14, 23, '#c9963c'); // the circlet, over the fringe
+    P.p(18, 4, '#63c98a');
+    // her face, drawn for the wider box: slit amber eyes and all
+    const line = '#33222a';
+    for (const ex of [15, 21]) {
+      P.r(ex, 8, 3, 4, '#fffdf4');
+      P.r(ex, 9, 3, 3, '#d8a03c');
+      P.row(9, ex, ex + 2, '#f2c96a');
+      P.r(ex + 1, 9, 1, 3, '#17121c'); // the slit pupil
+      P.p(ex, 9, '#ffffff');
+      P.row(7, ex, ex + 2, line);
+    }
+    P.row(6, 15, 17, '#1e2b22'); P.row(6, 21, 23, '#1e2b22'); // brows
+    P.row(11, 12, 13, '#f09a92'); P.row(11, 24, 25, '#f09a92'); // blush
+    P.p(18, 13, '#7a342c'); P.p(19, 14, '#7a342c'); P.p(20, 13, '#7a342c'); // the smile
+    P.p(21, 14, '#e56b7a'); // and the tongue, mostly kept to herself
+  }));
+}
+function drawSessha(ctx, S, cam) {
+  const sp = sesshaXY(S);
+  const x = sp.x - cam.x, y = sp.y - cam.y;
+  const bob = Math.sin(S.time * 1.3 + 1) * 0.7; // a coil's slow breathing
+  ctx.fillStyle = 'rgba(20,30,22,0.30)';
+  ctx.beginPath(); ctx.ellipse(x, y + 11, 17, 4.6, 0, 0, Math.PI * 2); ctx.fill();
+  const frame = Math.floor(S.time * 1.6) % 2;
+  pxBlit(ctx, sprSessha(frame), x, y + 11, { dy: -bob * 0.3 });
+}
+
+// Pip, in pixels: a thumb-sized winged light — round body, great eyes,
+// and wings that beat too fast to see properly, in two frames. Her glow
+// and her celebration stay vector, as befits a light.
+function sprPip(frame) {
+  return pxGet(`pip:${frame}`, () => pxMake(16, 14, (P) => {
+    // wings, beating too fast to see properly
+    if (frame === 0) {
+      P.r(0, 2, 4, 2, 'rgba(240,250,255,0.75)'); P.r(12, 2, 4, 2, 'rgba(240,250,255,0.75)');
+      P.r(1, 4, 3, 1, 'rgba(240,250,255,0.5)'); P.r(12, 4, 3, 1, 'rgba(240,250,255,0.5)');
+    } else {
+      P.r(0, 5, 4, 2, 'rgba(240,250,255,0.75)'); P.r(12, 5, 4, 2, 'rgba(240,250,255,0.75)');
+    }
+    // her round self
+    P.r(5, 3, 6, 1, '#f4ffd8');
+    P.r(4, 4, 8, 6, '#f4ffd8');
+    P.r(5, 10, 6, 1, '#f4ffd8');
+    P.r(6, 5, 4, 4, '#ffe98a'); // the warm heart of her
+    P.p(6, 6, '#3a4426'); P.p(9, 6, '#3a4426'); // eyes — big, bright, highlighted
+    P.p(6, 5, '#ffffff'); P.p(9, 5, '#ffffff');
+    P.p(7, 8, '#3a4426'); P.p(8, 8, '#3a4426'); // the small smile
+    P.p(8, 2, '#d8f79a'); // one antenna of light
+  }, { ax: 8, ay: 7 }));
+}
+function drawPip(ctx, S, cam) {
+  const pip = S.pip;
+  const x = pip.x - cam.x, y = pip.y - cam.y;
+  const glowR = 17 + 2 * ((S.pipLevel || 1) - 1);
+  const glow = ctx.createRadialGradient(x, y, 1, x, y, glowR);
+  glow.addColorStop(0, 'rgba(216,247,154,0.5)');
+  glow.addColorStop(1, 'rgba(216,247,154,0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath(); ctx.arc(x, y, glowR, 0, Math.PI * 2); ctx.fill();
+  const frame = Math.floor(S.time * 13) % 2;
+  pxBlit(ctx, sprPip(frame), x, y, {});
+  if (pip.sparkle > 0) { // celebration: a small crown of stars
+    ctx.fillStyle = '#ffe98a';
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2 + S.time * 3.4;
+      const sx = x + Math.cos(a) * 11, sy = y + Math.sin(a) * 9;
+      ctx.globalAlpha = Math.min(1, pip.sparkle);
+      ctx.beginPath(); ctx.arc(sx, sy, 1.5, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+}
+
+// ---- the Hollow's wildlife, in pixels ------------------------------------------
+// Four quiet neighbours, one to a land, drawn side-on as the manner of
+// beasts demands, and flipped by their heading as they always were.
+function sprCritter(kind, frame) {
+  return pxGet(`critter:${kind}:${frame}`, () => {
+    if (kind === 'deer') return pxMake(34, 24, (P) => {
+      // legs in two tempers
+      if (frame === 0) { P.r(9, 15, 2, 8, '#8a6a44'); P.r(13, 15, 2, 8, '#8a6a44'); P.r(22, 15, 2, 8, '#8a6a44'); P.r(26, 15, 2, 8, '#8a6a44'); }
+      else { P.r(8, 15, 2, 8, '#8a6a44'); P.r(14, 15, 2, 8, '#8a6a44'); P.r(21, 15, 2, 8, '#8a6a44'); P.r(27, 15, 2, 8, '#8a6a44'); }
+      P.r(6, 7, 21, 8, '#b08954'); // the body
+      P.row(7, 8, 24, '#c39a63');
+      P.p(5, 9, '#e8dcc4'); P.r(4, 8, 2, 3, '#e8dcc4'); // the tail flash
+      P.r(24, 3, 3, 6, '#a37f4e'); // the neck
+      P.r(26, 2, 7, 5, '#b08954'); // the head
+      P.p(32, 5, '#22242a'); // the nose
+      P.p(29, 4, '#22242a'); P.p(29, 3, '#ffffff'); // the eye, lit
+      P.p(26, 1, '#6e5133'); P.p(25, 0, '#6e5133'); P.p(28, 0, '#6e5133'); P.p(29, 1, '#6e5133'); // antlers
+    });
+    if (kind === 'hare') return pxMake(20, 18, (P) => {
+      // the long ears, laid back
+      P.r(3, 1, 8, 2, '#f7fafc'); P.r(4, 3, 7, 1, '#f7fafc');
+      P.r(5, 2, 4, 1, '#e8a0b4');
+      P.r(4, 8, 11, 7, '#eef1f4'); // the body
+      P.row(8, 6, 13, '#ffffff');
+      P.r(12, 5, 7, 6, '#eef1f4'); // the head
+      P.p(3, 10, '#ffffff'); P.r(2, 9, 2, 3, '#ffffff'); // the tail
+      P.p(16, 7, '#2c3036'); P.p(16, 6, '#ffffff'); // the eye
+      P.p(18, 9, '#e8a0b4'); // the nose
+      P.r(6, 15, 3, 2, '#e2e6ea'); P.r(13, 15, 3, 2, '#e2e6ea'); // feet
+    });
+    if (kind === 'fox') return pxMake(34, 20, (P) => {
+      // the great tail, white at the end of it
+      P.r(1, 7, 9, 6, '#cf7227');
+      P.r(0, 8, 3, 4, '#f2ede2');
+      if (frame === 0) { P.r(11, 13, 2, 6, '#b45f26'); P.r(16, 13, 2, 6, '#b45f26'); P.r(23, 13, 2, 6, '#b45f26'); P.r(27, 13, 2, 6, '#b45f26'); }
+      else { P.r(10, 13, 2, 6, '#b45f26'); P.r(17, 13, 2, 6, '#b45f26'); P.r(22, 13, 2, 6, '#b45f26'); P.r(28, 13, 2, 6, '#b45f26'); }
+      P.r(9, 6, 19, 8, '#d97c2e'); // the body
+      P.r(22, 10, 6, 4, '#e8e2d2'); // the chest
+      P.r(25, 3, 7, 6, '#d97c2e'); // the head, all nose and ears
+      P.p(31, 7, '#22242a'); P.p(27, 5, '#22242a'); P.p(27, 4, '#ffffff');
+      P.p(25, 1, '#d97c2e'); P.p(24, 0, '#d97c2e'); P.p(29, 0, '#d97c2e'); P.p(30, 1, '#d97c2e'); // ears
+    });
+    // tortoise: the fen's slow green hill
+    return pxMake(28, 16, (P) => {
+      P.r(4, 12, 4, 3, '#77875a'); P.r(19, 12, 4, 3, '#77875a'); // feet, when they bother
+      P.r(3, 6, 20, 7, '#5a6e46'); // the mossback shell
+      P.r(5, 3, 16, 4, '#6b8052');
+      P.row(3, 8, 17, '#7fae5c');
+      P.p(8, 5, '#7fae5c'); P.p(15, 4, '#7fae5c'); // living moss on the old roof
+      P.row(10, 4, 21, 'rgba(40,50,32,0.5)'); // a shell seam
+      P.r(22, 8, 5, 4, '#8a9a6c'); // the head, out for a look
+      P.p(25, 9, '#22242a'); P.p(25, 8, '#ffffff');
+    });
+  });
+}
+function drawCritter(ctx, S, c, cam) {
+  const x = c.x - cam.x, y = c.y - cam.y;
+  const dir = c.dir >= 0 ? 1 : -1;
+  const hop = c.moving ? Math.abs(Math.sin(c.walk * 2.6)) : 0;
+  const bobF = c.kind === 'hare' ? hop * 4.4 : hop * 2;
+  shadow(ctx, x, y + 8, c.kind === 'tortoise' ? 15 : 13, 3.8);
+  const frame = c.moving ? (Math.floor(c.walk * 2.6 / Math.PI) % 2) : 0;
+  pxBlit(ctx, sprCritter(c.kind, frame), x, y + 9, { flip: dir < 0, dy: -bobF });
+}
+
+// ---- borrowed arms, in pixels ---------------------------------------------------
+// A figure in the answering faction's colour, hooded, its element worn
+// as light at the weapon hand; the Wilds' hedgewitch carries green and
+// a mending cross; the Kin's guard does not hide his horns; the glade's
+// sprites are small winged lights, and nothing else is wasted on them.
+function sprAid(a) {
+  const key = `aid:${a.color}:${a.elem || ''}:${a.healer ? 1 : 0}:${a.aid}`;
+  return pxGet(key, () => pxMake(34, 30, (P) => {
+    if (a.aid === 'emberkin') { // small horns: the Kin do not hide what they are
+      P.p(12, 1, '#5a2c1c'); P.p(11, 0, '#5a2c1c'); P.p(21, 1, '#5a2c1c'); P.p(22, 0, '#5a2c1c');
+    }
+    pxLegs(P, 0, '#2c2620', '#201a16');
+    // cloak and body in the faction's colour, cut for war
+    P.r(11, 14, 12, 11, a.color);
+    P.row(23, 11, 22, 'rgba(20,16,24,0.35)'); P.row(24, 11, 22, 'rgba(20,16,24,0.35)'); // the hem, road-worn
+    P.r(16, 15, 2, 9, 'rgba(20,16,24,0.25)');
+    pxHead(P, '#e8c39a');
+    // the hood, in the faction's colour, over the hair that isn't shown
+    P.r(10, 2, 14, 3, a.color);
+    P.r(9, 4, 2, 6, a.color); P.r(23, 4, 2, 6, a.color);
+    pxFace(P, { iris: '#2c2620', irisTop: '#4a3a2c', noBlush: true, brow: '#2c2018' });
+    // the arm and its work: a healer's cross, or a weapon lit by its element
+    P.r(23, 16, 2, 6, '#e8c39a');
+    if (a.healer) {
+      P.r(26, 15, 2, 7, '#a8e6a0'); P.r(24, 17, 6, 2, '#a8e6a0');
+    } else {
+      const ec = ELEMENT_COLORS[a.elem] || '#ffd98a';
+      P.p(25, 15, ec); P.p(26, 13, ec); P.p(27, 11, ec); P.p(28, 9, ec); P.p(28, 8, '#ffffff');
+    }
+  }));
+}
+function sprAidSprite(color) {
+  return pxGet(`aidsprite:${color}`, () => pxMake(16, 14, (P) => {
+    P.r(0, 2, 4, 2, 'rgba(255,235,250,0.75)'); P.r(12, 2, 4, 2, 'rgba(255,235,250,0.75)');
+    P.r(5, 3, 6, 1, color);
+    P.r(4, 4, 8, 6, color);
+    P.r(5, 10, 6, 1, color);
+    P.r(6, 5, 4, 3, '#fff6fb');
+    P.p(6, 6, '#4a2438'); P.p(9, 6, '#4a2438');
+  }, { ax: 8, ay: 7 }));
+}
+function drawAidFigure(ctx, S, a, cam) {
+  const x = a.x - cam.x, y = a.y - cam.y;
+  const dir = a.dir >= 0 ? 1 : -1;
+  const bob = Math.sin(S.time * 2.1 + a.phase * 3) * 0.8;
+  const glow = ctx.createRadialGradient(x, y - 8, 2, x, y - 8, 28);
+  glow.addColorStop(0, a.color + '3d');
+  glow.addColorStop(1, a.color + '00');
+  ctx.fillStyle = glow;
+  ctx.beginPath(); ctx.arc(x, y - 8, 28, 0, Math.PI * 2); ctx.fill();
+  ctx.font = '8.5px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = 'rgba(8,8,10,0.55)';
+  ctx.fillText(a.aidName, x + 1, y - 51 + bob);
+  ctx.fillStyle = a.color;
+  ctx.fillText(a.aidName, x, y - 52 + bob);
+  ctx.textAlign = 'left';
+  if (a.aid === 'glimmer') { // a sprite: a small light with wings, nothing wasted
+    shadow(ctx, x, y + 6, 7, 2.6);
+    const fl = Math.sin(S.time * 14 + a.phase * 5) * 1.6;
+    pxBlit(ctx, sprAidSprite(a.color), x, y - 12 + bob, { dy: -fl * 0.4 });
+    return;
+  }
+  shadow(ctx, x, y + 11, 12, 4.2);
+  pxBlit(ctx, sprAid(a), x, y + 11, { flip: dir < 0, dy: -bob * 0.4, flash: a.flash > 0 });
+}
+
+// ---- the Lost Ones, in pixels ----------------------------------------------------
+// One sprite per lost soul, hostile or won-over; a wavering one kneels
+// (eyes shut, weapons grounded, the whole figure lowered), and a
+// converted one walks in a small dawn of her own colour.
+function sprMireillePx(kneel, frame) {
+  return pxGet(`mireille:${kneel ? 1 : 0}:${frame}`, () => pxMake(34, 30, (P) => {
+    // the long crimson hair, behind everything
+    P.r(9, 5, 3, 20, '#8e1f2c'); P.r(22, 5, 3, 20, '#8e1f2c');
+    P.r(11, 18, 12, 7, '#7c1622');
+    if (!kneel) pxLegs(P, frame, '#4a1c22', '#2e1418');
+    // cloak and dress, huntress-cut
+    P.r(11, 14, 12, kneel ? 13 : 11, '#a52a30');
+    P.r(12, 14, 10, 5, '#7c1d24');
+    P.row(19, 11, 22, '#d8b25c'); // a belt of old gold
+    P.r(9, 15, 2, 6, '#a52a30'); P.r(23, 15, 2, 6, '#a52a30');
+    // a quiver's fletching over her shoulder
+    P.p(9, 12, '#e0564b'); P.p(8, 11, '#e0564b'); P.p(10, 11, '#f2ede2');
+    // the bow: raised in the hunt, grounded in defeat
+    if (kneel) {
+      P.r(27, 16, 1, 13, '#4c3220'); P.p(28, 17, '#d8d4c4'); P.p(28, 27, '#d8d4c4');
+    } else {
+      P.r(27, 8, 1, 16, '#4c3220'); P.p(26, 9, '#4c3220'); P.p(26, 23, '#4c3220');
+      P.r(25, 10, 1, 13, '#d8d4c4');
+      P.r(23, 15, 3, 2, '#e8c39a'); // her bow arm
+    }
+    // elven ears, long and blood-tinted at the tips
+    P.row(6, 4, 10, '#f0d7c8'); P.row(7, 3, 10, '#f0d7c8'); P.p(3, 7, '#c94a5a');
+    P.row(6, 23, 29, '#f0d7c8'); P.row(7, 23, 30, '#f0d7c8'); P.p(30, 7, '#c94a5a');
+    pxHead(P, '#f0d7c8');
+    P.r(11, 3, 12, 2, '#8e1f2c');
+    P.row(4, 11, 22, '#b03040');
+    P.r(13, 0, 8, 2, '#5d1420'); // the hood, thrown back
+    pxFace(P, kneel
+      ? { closed: true, noBlush: true, brow: '#5d1420' }
+      : { iris: '#8e1f2c', irisTop: '#c94a5a', mouth: 'flat', brow: '#5d1420' });
+  }));
+}
+function sprNerissaPx(kneel, frame) {
+  return pxGet(`nerissa:${kneel ? 1 : 0}:${frame}`, () => pxMake(34, 30, (P) => {
+    // the long tide of her hair
+    P.r(9, 5, 3, 20, '#1f6e6a'); P.r(22, 5, 3, 20, '#1f6e6a');
+    P.r(11, 16, 12, 8, '#1a5c58');
+    // no legs for the deep-sea folk: a fish tail, scaled and shimmering,
+    // ending in a fin fluke that sways — or, kneeling, a humble coil
+    if (kneel) {
+      P.r(10, 23, 14, 3, '#2b8a84');
+      P.r(7, 26, 20, 4, '#23706a');
+      P.row(27, 8, 25, '#5fc6c0');
+    } else {
+      P.r(13, 21, 8, 4, '#2b8a84');
+      P.r(14, 25, 6, 2, '#23706a');
+      if (frame === 0) { P.r(11, 27, 7, 3, '#5fc6c0'); P.r(17, 27, 6, 3, '#5fc6c0'); }
+      else { P.r(12, 27, 7, 3, '#5fc6c0'); P.r(18, 27, 5, 3, '#5fc6c0'); }
+      P.p(15, 22, '#5fc6c0'); P.p(18, 24, '#5fc6c0'); // scale shimmer
+      P.p(frame === 0 ? 16 : 17, 23, '#d8f7f0');
+    }
+    // the gown's top, and a drowned court's worth of gold at her throat
+    P.r(12, 14, 10, 7, '#2b8a84');
+    P.r(12, 14, 10, 3, '#5fc6c0');
+    P.p(17, 16, '#d8b25c'); P.p(14, 15, '#d8b25c'); P.p(20, 15, '#d8b25c');
+    P.r(10, 15, 2, 6, '#e9d9c9'); P.r(22, 15, 2, 6, '#e9d9c9'); // bare arms
+    // finned ears: fans of sea-silk at the head's sides
+    for (const sgn of [-1, 1]) {
+      const bx = sgn < 0 ? 6 : 25;
+      P.r(bx, 5, 3, 2, 'rgba(95,198,192,0.85)');
+      P.r(bx + (sgn < 0 ? -1 : 1), 7, 3, 2, 'rgba(95,198,192,0.85)');
+      P.r(bx, 9, 3, 2, 'rgba(95,198,192,0.7)');
+    }
+    pxHead(P, '#e9d9c9');
+    P.r(11, 3, 12, 2, '#2b8a84'); // hair over the brow, wet and shining
+    P.row(4, 11, 22, '#3fa39b');
+    P.p(11, 2, '#ffd98a'); P.p(12, 1, '#ffd98a'); // a small shell, worn like a crown she found
+    pxFace(P, kneel
+      ? { closed: true, noBlush: true, brow: '#1f4a46' }
+      : { iris: '#17323a', irisTop: '#2b6e7a', brow: '#1f4a46' });
+  }));
+}
+function sprLilithPx(kneel, frame) {
+  return pxGet(`lilith:${kneel ? 1 : 0}:${frame}`, () => pxMake(34, 30, (P) => {
+    // small bat wings, folded in defeat, beating at hummingbird ambition otherwise
+    for (const sgn of [-1, 1]) {
+      const bx = sgn < 0 ? 4 : 24;
+      if (kneel) { P.r(bx, 14, 5, 6, 'rgba(58,36,48,0.9)'); P.p(bx + 1, 20, 'rgba(58,36,48,0.9)'); }
+      else if (frame === 0) { P.r(bx - 1, 8, 7, 3, 'rgba(58,36,48,0.9)'); P.r(bx, 11, 5, 3, 'rgba(58,36,48,0.9)'); P.p(bx + 1, 14, 'rgba(58,36,48,0.9)'); }
+      else { P.r(bx - 1, 12, 7, 3, 'rgba(58,36,48,0.9)'); P.r(bx, 15, 5, 2, 'rgba(58,36,48,0.9)'); }
+    }
+    // the spade tail, lashing with feeling
+    const lash = frame === 0 ? 0 : 2;
+    P.r(6, 24, 5, 2, '#3a2430');
+    P.r(3 + lash, 21, 3, 3, '#3a2430');
+    P.p(3 + lash, 20, '#3a2430'); P.p(5 + lash, 20, '#3a2430'); P.p(4 + lash, 19, '#3a2430'); // the spade
+    // twin-tails of ember-orange, tied with grievance and ribbon
+    P.r(9, 5, 3, 13, '#e06a1f'); P.r(22, 5, 3, 13, '#e06a1f');
+    P.p(10, 6, '#2c2430'); P.p(23, 6, '#2c2430');
+    if (!kneel) pxLegs(P, frame, '#2c2430', '#241c26');
+    // the little dress, ember-trimmed and entirely too grand for her
+    P.r(12, 14, 10, kneel ? 13 : 11, '#3a2430');
+    P.row(15, 12, 21, '#f08a3d'); P.row(24, 12, 21, '#f08a3d');
+    P.r(10, 15, 2, 6, '#3a2430'); P.r(22, 15, 2, 6, '#3a2430');
+    pxHead(P, '#f2cfae');
+    // the horns she is proudest of: dark, curving up and out
+    for (const sgn of [-1, 1]) {
+      const bx = sgn < 0 ? 10 : 20;
+      P.r(bx, 2, 4, 3, '#2c2430');
+      P.r(sgn < 0 ? bx - 1 : bx + 2, 0, 3, 2, '#2c2430');
+    }
+    P.r(11, 3, 12, 2, '#e06a1f'); // the fringe
+    P.row(4, 11, 22, '#f08a3d');
+    if (kneel) pxFace(P, { closed: true, noBlush: true, brow: '#4a2c1a' });
+    else {
+      pxFace(P, { iris: '#7a1f1f', irisTop: '#b43a2a', mouth: 'smug', brow: '#4a2c1a' });
+      P.p(19, 14, '#fff3c4'); // one small fang, deployed when grinning
+    }
+  }, { sc: 1.8 }));
+}
+function drawLostFigure(ctx, S, fig, cam) {
+  const def = fig.def;
+  const x = fig.x - cam.x, y = fig.y - cam.y;
+  const dir = fig.dir >= 0 ? 1 : -1;
+  const kneel = fig.state === 'wavering';
+  const ky = kneel ? 7 : 0; // kneeling costs a figure seven pixels of pride
+  const bob = kneel ? 0 : Math.sin(S.time * 1.9 + fig.phase) * 0.8;
+  if (fig.state === 'ally') { // an ally's small dawn
+    const glow = ctx.createRadialGradient(x, y - 8, 2, x, y - 8, 30);
+    glow.addColorStop(0, def.color + '3d');
+    glow.addColorStop(1, def.color + '00');
+    ctx.fillStyle = glow;
+    ctx.beginPath(); ctx.arc(x, y - 8, 30, 0, Math.PI * 2); ctx.fill();
+  }
+  if (def.id === 'nerissa' && !kneel) { // the water remembers her passing
+    ctx.fillStyle = 'rgba(95,198,192,0.20)';
+    ctx.beginPath(); ctx.ellipse(x, y + 10, 15, 4, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  shadow(ctx, x, y + 11, 13, 4.4);
+  const hover = def.id === 'nerissa' && !kneel ? Math.sin(S.time * 2.2 + 1) * 1.2 : 0;
+  const frame = def.id === 'lilith' ? (Math.floor(S.time * 8 + fig.phase) % 2)
+    : (Math.floor(S.time * 2.2 + fig.phase) % 2);
+  const spr = def.id === 'mireille' ? sprMireillePx(kneel, frame)
+    : def.id === 'nerissa' ? sprNerissaPx(kneel, frame)
+    : sprLilithPx(kneel, frame);
+  pxBlit(ctx, spr, x, y + 11 + ky, { flip: dir < 0, dy: -bob - hover, flash: fig.flash > 0 });
+  // the active hunter wears her strength openly, and her name above it
+  if (S.lostActive === fig) {
+    const w = 58, bx = x - w / 2, by = y - 66 + ky;
+    ctx.font = 'bold 9.5px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(8,8,10,0.55)';
+    ctx.fillText(def.name.toUpperCase(), x + 1, by - 3);
+    ctx.fillStyle = kneel ? '#ffe9a8' : '#f5f0dc';
+    ctx.fillText(def.name.toUpperCase(), x, by - 4);
+    rr(ctx, bx, by, w, 5.5, 2.7);
+    ctx.fillStyle = 'rgba(8,10,14,0.66)'; ctx.fill();
+    const frac = Math.max(0, fig.hp / fig.maxHp);
+    if (frac > 0) {
+      rr(ctx, bx + 1, by + 1, (w - 2) * frac, 3.5, 1.7);
+      ctx.fillStyle = kneel ? '#ffd23d' : def.color; ctx.fill();
+    }
+    ctx.textAlign = 'left';
+    if (kneel) { // the universal symbol for "well? say something"
+      rr(ctx, x + 14, y - 62 + ky, 22, 16, 6);
+      ctx.fillStyle = 'rgba(245,240,220,0.92)'; ctx.fill();
+      ctx.fillStyle = '#2c3036';
+      ctx.font = 'bold 11px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('…', x + 25, y - 50 + ky);
+      ctx.textAlign = 'left';
+    }
+  }
+}
+
+// ---- the night's hunters, in pixels ----------------------------------------------
+// Simpler sprites than the people's, in the same language: dark shapes
+// with burning eyes, cached like everything else, flashed whole when a
+// bolt kisses them. The smoky wisps, the cold mist, the telegraph ring
+// and the Hulk's name-bar stay vector around them.
+function sprShadePx(kind, frame) {
+  const stalker = kind === 'stalker';
+  const body = stalker ? '#1a1030' : '#0b0b13';
+  const limb = stalker ? '#160e2a' : '#0a0a12';
+  const eye = stalker ? '#8fe8ff' : '#ffb347';
+  return pxGet(`shade:${kind}:${frame}`, () => pxMake(34, 22, (P) => {
+    // four legs, trotting in two tempers
+    for (const [lx, up] of [[7, frame === 0], [13, frame === 1], [21, frame === 1], [27, frame === 0]]) {
+      P.r(lx, 15, 2, up ? 5 : 7, limb);
+    }
+    // the tail, curving away behind
+    P.r(1, 9, 4, 2, limb); P.p(0, 8, limb); P.p(5, 11, limb);
+    // the body: a low, round dark, and the head at its front
+    P.r(5, 7, 21, 9, body);
+    P.row(6, 8, 22, body); P.row(16, 8, 22, body);
+    P.r(22, 5, 10, 10, body);
+    P.row(4, 24, 30, body);
+    // ears, pricked
+    P.p(24, 3, body); P.p(25, 2, body); P.p(29, 3, body); P.p(30, 2, body);
+    // burning eyes — ice-blue on a stalker, amber on the rest
+    P.r(27, 8, 2, 2, eye); P.p(27, 8, '#ffffff');
+    P.r(24, 9, 2, 2, eye);
+    if (stalker) { P.p(30, 12, '#8fe8ff'); P.p(23, 13, '#4a3a6e'); } // a stalker's violet flecks
+  }, { outline: 'rgba(40,34,66,0.9)' }));
+}
+function drawShade(ctx, S, sh, cam) {
+  const x = sh.x - cam.x, y = sh.y - cam.y;
+  const dir = sh.dir >= 0 ? 1 : -1;
+  const stalker = sh.kind === 'stalker';
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, sh.fade));
+  ctx.fillStyle = stalker ? 'rgba(18,10,34,0.35)' : 'rgba(8,8,14,0.35)';
+  for (let i = 0; i < 3; i++) { // smoky wisps
+    ctx.beginPath();
+    ctx.arc(x - dir * (14 + i * 8), y - 8 + Math.sin(S.time * 3 + i * 2 + sh.phase) * 3, 7 - i * 1.6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+  shadow(ctx, x, y + 8, 20, 5);
+  const frame = Math.floor(S.time * 6 + sh.phase) % 2;
+  pxBlit(ctx, sprShadePx(sh.kind, frame), x, y + 10, {
+    flip: dir < 0, scMul: sh.scale ?? 1,
+    alpha: Math.max(0, Math.min(1, sh.fade)), flash: sh.flash > 0,
+  });
+}
+
+// A Night Wraith: a tattered white shroud with long arms and a face that
+// is mostly absence — its hem torn into slow tongues, in two frames.
+function sprWraithPx(frame) {
+  return pxGet(`wraith:${frame}`, () => pxMake(22, 30, (P) => {
+    // the long arms, hanging forward
+    P.r(1, 13, 2, 13, '#c9cedb'); P.r(19, 13, 2, 13, '#c9cedb');
+    P.p(2, 26, '#c9cedb'); P.p(19, 26, '#c9cedb');
+    // the shroud: a pale bell of cloth
+    P.r(6, 3, 10, 3, '#e3e7ef');
+    P.r(4, 6, 14, 18, '#e3e7ef');
+    P.r(12, 6, 6, 18, 'rgba(150,158,178,0.5)'); // the shroud's shaded side
+    // the torn hem, in two tempers
+    if (frame === 0) { P.r(4, 24, 3, 4, '#e3e7ef'); P.r(9, 24, 3, 2, '#e3e7ef'); P.r(14, 24, 3, 5, '#e3e7ef'); P.r(18, 24, 2, 3, '#e3e7ef'); }
+    else { P.r(4, 24, 3, 2, '#e3e7ef'); P.r(9, 24, 3, 5, '#e3e7ef'); P.r(14, 24, 3, 3, '#e3e7ef'); P.r(18, 24, 2, 4, '#e3e7ef'); }
+    // the face: a dark hollow, and in it two violet sparks of attention
+    P.r(7, 7, 8, 9, '#14121f');
+    P.row(6, 8, 13, '#14121f'); P.row(16, 8, 13, '#14121f');
+    P.r(8, 10, 2, 2, '#b9aef0'); P.r(12, 10, 2, 2, '#b9aef0');
+    P.p(8, 10, '#ffffff'); P.p(12, 10, '#ffffff');
+  }, { outline: 'rgba(52,50,74,0.85)' }));
+}
+function drawWraith(ctx, S, sh, cam) {
+  const x = sh.x - cam.x, y = sh.y - cam.y;
+  const sway = Math.sin(S.time * 3.2 + sh.phase) * 2.2;
+  const drift = Math.sin(S.time * 5.1 + sh.phase) * 1.6;
+  shadow(ctx, x, y + 9, 15, 4);
+  const frame = Math.floor(S.time * 2.4 + sh.phase) % 2;
+  pxBlit(ctx, sprWraithPx(frame), x, y + 10, {
+    dx: sway * 0.5, dy: drift * 0.4,
+    alpha: Math.max(0, Math.min(1, sh.fade)), flash: sh.flash > 0,
+  });
+}
+
+// The Fen Lurker: Mirefen standing up. A moss-humped brute with arms
+// like roots and eyes like drowned lanterns, in no hurry at all.
+function sprLurkerPx() {
+  return pxGet('lurker', () => pxMake(44, 26, (P) => {
+    // root-arms, knuckles in the mud
+    P.r(2, 13, 4, 10, '#26331f'); P.r(38, 13, 4, 10, '#26331f');
+    P.p(3, 23, '#77875a'); P.p(39, 23, '#77875a');
+    // the great mossy body, and the hill of its back
+    P.r(6, 9, 30, 12, '#31402a');
+    P.row(8, 9, 32, '#31402a'); P.row(21, 9, 32, '#31402a');
+    P.r(10, 3, 20, 6, '#3d4f31');
+    P.p(13, 4, '#5a7a3a'); P.p(21, 3, '#5a7a3a'); P.p(17, 5, '#7fae5c'); P.p(26, 4, '#7fae5c'); // living moss on the old roof
+    // the head is mostly brow, and the brow is mostly warning
+    P.r(30, 9, 11, 9, '#2a3823');
+    P.row(8, 32, 39, '#2a3823');
+    P.r(35, 12, 2, 2, '#ffb347'); P.p(35, 12, '#ffffff'); // drowned-lantern eyes
+    P.r(32, 13, 2, 2, '#ffb347');
+    P.p(12, 14, '#5a7a3a'); P.p(20, 17, '#5a7a3a'); P.p(26, 12, '#5a7a3a'); // moss on the hide
+  }, { outline: 'rgba(14,20,10,0.9)' }));
+}
+function drawLurker(ctx, S, sh, cam) {
+  const x = sh.x - cam.x, y = sh.y - cam.y;
+  const dir = sh.dir >= 0 ? 1 : -1;
+  const heave = Math.sin(S.time * 2.2 + sh.phase) * 1.8;
+  shadow(ctx, x, y + 10, 32, 8);
+  pxBlit(ctx, sprLurkerPx(), x, y + 11, {
+    flip: dir < 0, dy: heave * 0.3,
+    alpha: Math.max(0, Math.min(1, sh.fade)), flash: sh.flash > 0,
+  });
+}
+
+// The Frost Revenant: Frostmere's grief, walking upright. A tall bell
+// of old snow with arms of rime, a crown of icicles, and eyes lit like
+// deep ice from beneath. Frost smokes off it wherever it stands.
+function sprRevenantPx(frame) {
+  return pxGet(`revenant:${frame}`, () => pxMake(22, 30, (P) => {
+    // the long arms of rime
+    P.r(1, 13, 2, 13, '#a9c8de'); P.r(19, 13, 2, 13, '#a9c8de');
+    // the robe of old snow, torn into slow points
+    P.r(6, 5, 10, 3, '#dfeaf4');
+    P.r(4, 8, 14, 16, '#dfeaf4');
+    P.r(12, 8, 6, 16, 'rgba(140,175,205,0.55)'); // the robe's shaded side
+    if (frame === 0) { P.r(4, 24, 3, 4, '#dfeaf4'); P.r(9, 24, 3, 2, '#dfeaf4'); P.r(14, 24, 3, 5, '#dfeaf4'); }
+    else { P.r(4, 24, 3, 2, '#dfeaf4'); P.r(9, 24, 3, 5, '#dfeaf4'); P.r(14, 24, 3, 3, '#dfeaf4'); }
+    // a crown of icicles, grown not made
+    P.p(6, 2, '#bcd9ee'); P.p(6, 3, '#bcd9ee'); P.p(9, 1, '#bcd9ee'); P.p(9, 2, '#bcd9ee'); P.p(9, 3, '#bcd9ee');
+    P.p(12, 2, '#bcd9ee'); P.p(12, 3, '#bcd9ee'); P.p(15, 3, '#bcd9ee');
+    // the face is a hollow the cold looks out of
+    P.r(7, 9, 8, 8, '#16222e');
+    P.row(8, 8, 13, '#16222e'); P.row(17, 8, 13, '#16222e');
+    P.r(8, 12, 2, 2, '#9fe8ff'); P.r(12, 12, 2, 2, '#9fe8ff');
+    P.p(8, 12, '#ffffff'); P.p(12, 12, '#ffffff');
+  }, { outline: 'rgba(40,58,78,0.85)' }));
+}
+function drawRevenant(ctx, S, sh, cam) {
+  const x = sh.x - cam.x, y = sh.y - cam.y;
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, sh.fade));
+  ctx.fillStyle = 'rgba(190,220,245,0.20)'; // its own cold, smoking off it
+  for (let i = 0; i < 3; i++) {
+    ctx.beginPath();
+    ctx.arc(x + Math.sin(S.time * 1.7 + i * 2.1 + sh.phase) * 9, y + 6 - i * 1.5, 7 - i * 1.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+  shadow(ctx, x, y + 9, 14, 4);
+  const frame = Math.floor(S.time * 2.2 + sh.phase) % 2;
+  pxBlit(ctx, sprRevenantPx(frame), x, y + 10, {
+    alpha: Math.max(0, Math.min(1, sh.fade)), flash: sh.flash > 0,
+  });
+}
+
+// The Dune Stinger: a scorpion the size of a dog, sand over amber, with
+// a tail that thinks for itself. Buried, it is only a mound and that
+// tail's patient tip — the dunes' way of smiling.
+function sprStingerPx(frame) {
+  return pxGet(`stinger:${frame}`, () => pxMake(34, 24, (P) => {
+    // legs, three a side, in a hurry
+    for (const [lx, up] of [[9, frame === 0], [14, frame === 1], [19, frame === 0], [24, frame === 1]]) {
+      P.r(lx, 17, 2, up ? 4 : 6, '#7a4e20');
+    }
+    // the tail, arched over its back, sting first
+    P.r(3, 12, 3, 3, '#96682c'); P.r(4, 8, 3, 5, '#96682c'); P.r(6, 5, 4, 3, '#96682c');
+    P.r(10, 3, 5, 2, '#96682c'); P.r(14 + frame, 2, 3, 3, '#3d2c12'); // the sting
+    // the segmented body, sand over amber
+    P.r(7, 11, 19, 8, '#a8742f');
+    P.row(10, 9, 23, '#a8742f'); P.row(19, 9, 23, '#a8742f');
+    P.r(9, 10, 14, 4, '#c08c3e');
+    P.p(13, 12, 'rgba(90,58,22,0.6)'); P.p(18, 12, 'rgba(90,58,22,0.6)'); P.p(15, 16, 'rgba(90,58,22,0.6)'); // the segments
+    // the claws, held open like an offer
+    P.r(26, 10, 5, 4, '#96682c'); P.p(31, 9, '#7a4e20'); P.p(31, 14, '#7a4e20');
+    P.r(26, 16, 5, 3, '#96682c');
+    // a row of black beads for eyes — beads no longer: lamps
+    P.p(23, 12, '#14100a'); P.p(25, 12, '#14100a'); P.p(24, 11, '#ffffff');
+  }, { outline: 'rgba(46,30,10,0.9)' }));
+}
+function sprStingerBuriedPx(frame) {
+  return pxGet(`stingerburied:${frame}`, () => pxMake(28, 12, (P) => {
+    P.r(3, 6, 21, 5, '#c8a468'); // the mound
+    P.row(5, 6, 20, '#c8a468');
+    P.r(6, 4, 9, 3, '#b8935a');
+    // the tail's patient tip, wagging slow
+    P.r(19 + frame, 1, 2, 6, '#8a5a28');
+    P.p(19 + frame, 0, '#5c3a16');
+  }, { outline: 'rgba(70,50,20,0.7)' }));
+}
+function drawStinger(ctx, S, sh, cam) {
+  const x = sh.x - cam.x, y = sh.y - cam.y;
+  const dir = sh.dir >= 0 ? 1 : -1;
+  const frame = Math.floor(S.time * 2.2 + sh.phase) % 2;
+  if (sh.state === 'buried') {
+    pxBlit(ctx, sprStingerBuriedPx(frame), x, y + 4, {
+      alpha: Math.max(0, Math.min(1, sh.fade)),
+    });
+    return;
+  }
+  shadow(ctx, x, y + 7, 17, 4.5);
+  pxBlit(ctx, sprStingerPx(Math.floor(S.time * 7 + sh.phase) % 2), x, y + 8, {
+    flip: dir < 0,
+    alpha: Math.max(0, Math.min(1, sh.fade)), flash: sh.flash > 0,
+  });
+}
+
+// The Mire Spitter: Mirefen squatting. A mottled green mound with eyes
+// on stalks and a throat sac that swells as the next mouthful of gloom
+// gathers — two sacs are baked, and the painter picks by the swelling.
+function sprSpitterPx(swell) {
+  return pxGet(`spitter:${swell}`, () => pxMake(32, 24, (P) => {
+    // eyes on short stalks, in the full grammar: white, iris, highlight
+    P.r(10, 4, 2, 4, '#3d5230'); P.r(19, 4, 2, 4, '#3d5230');
+    for (const ex of [9, 18]) {
+      P.r(ex, 1, 4, 4, '#f4f2dc');
+      P.r(ex + 1, 2, 2, 2, '#d8c95c');
+      P.p(ex + 2, 3, '#141a10'); P.p(ex + 1, 2, '#ffffff');
+    }
+    // the squat legs, folded under it like a stool's
+    P.r(3, 18, 6, 4, '#3d5230'); P.r(23, 18, 6, 4, '#3d5230');
+    // the great mottled body
+    P.r(5, 8, 22, 12, '#4a6338');
+    P.row(7, 7, 24, '#4a6338'); P.row(20, 7, 24, '#4a6338');
+    P.r(8, 9, 12, 5, '#5d7a44');
+    P.p(7, 11, '#6f9152'); P.p(15, 9, '#6f9152'); P.p(21, 13, '#6f9152'); P.p(12, 16, '#6f9152'); // warts, each one earned
+    // the throat sac, gathering
+    if (swell) { P.r(24, 12, 6, 7, '#8fae5c'); P.row(11, 25, 28, '#8fae5c'); }
+    else { P.r(25, 13, 4, 5, '#8fae5c'); }
+  }, { outline: 'rgba(16,24,10,0.9)' }));
+}
+function drawSpitter(ctx, S, sh, cam) {
+  const x = sh.x - cam.x, y = sh.y - cam.y;
+  const dir = sh.dir >= 0 ? 1 : -1;
+  const heave = Math.sin(S.time * 2.8 + sh.phase) * 1.4;
+  shadow(ctx, x, y + 8, 19, 5);
+  const swell = sh.spitCd !== undefined ? clamp01(1 - sh.spitCd / 0.7) : 0;
+  pxBlit(ctx, sprSpitterPx(swell > 0.5 ? 1 : 0), x, y + 9, {
+    flip: dir < 0, dy: heave * 0.3,
+    alpha: Math.max(0, Math.min(1, sh.fade)), flash: sh.flash > 0,
+  });
+}
+
+// The Ember Hulk: a mountain that walks. Basalt shoulders, cracks where
+// the ember shows through, arms like felled trees — two sprites are
+// baked, arms down and arms raised, and the painter picks by the slam
+// that is gathering. The warning ring and the name-bar stay vector.
+function sprHulkPx(raised) {
+  return pxGet(`hulk:${raised ? 1 : 0}`, () => pxMake(56, 44, (P) => {
+    // arms like felled trees
+    if (raised) {
+      P.r(3, 2, 7, 20, '#241d18'); P.r(46, 2, 7, 20, '#241d18');
+      P.r(2, 0, 9, 5, '#2e2620'); P.r(45, 0, 9, 5, '#2e2620'); // the fists, high
+    } else {
+      P.r(2, 18, 7, 20, '#241d18'); P.r(47, 18, 7, 20, '#241d18');
+      P.r(1, 36, 9, 6, '#2e2620'); P.r(46, 36, 9, 6, '#2e2620');
+    }
+    // the mountain of it
+    P.r(10, 14, 36, 24, '#2b241f');
+    P.row(13, 13, 42, '#2b241f'); P.row(38, 13, 42, '#2b241f');
+    P.r(14, 8, 28, 8, '#362c25'); // the shoulders
+    P.row(7, 17, 38, '#362c25');
+    // the cracks, where the ember shows through
+    const crack = raised ? '#ff9a3d' : '#e86a17';
+    P.p(20, 18, crack); P.p(21, 22, crack); P.p(20, 26, crack); P.p(21, 30, crack);
+    P.p(34, 16, crack); P.p(33, 21, crack); P.p(35, 26, crack);
+    P.r(26, 24, 3, 3, crack); P.p(27, 25, '#ffd9b0'); // the heart of it
+    // the head: mostly jaw, sunk between the shoulders
+    P.r(38, 16, 13, 10, '#241d18');
+    P.row(26, 40, 48, '#241d18');
+    P.r(44, 19, 2, 2, '#ffb347'); P.p(44, 19, '#ffffff'); // burning eyes
+    P.r(41, 20, 2, 2, '#ffb347');
+    P.row(24, 41, 48, '#171310'); // the jaw
+  }, { outline: 'rgba(8,6,5,0.9)' }));
+}
+function drawHulk(ctx, S, sh, cam) {
+  const x = sh.x - cam.x, y = sh.y - cam.y;
+  const dir = sh.dir >= 0 ? 1 : -1;
+  const heave = Math.sin(S.time * 1.6 + sh.phase) * 2;
+  const tele = sh.telegraph > 0;
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, sh.fade));
+  if (tele) { // the ground itself is warned, in the bomb-maker's own grammar
+    const k = 1 - Math.max(0, sh.telegraph) / 0.7;
+    ctx.fillStyle = `rgba(240,110,50,${(0.08 + k * 0.14).toFixed(3)})`;
+    ctx.beginPath(); ctx.arc(x, y, 125, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = `rgba(255,150,70,${(0.4 + k * 0.55).toFixed(3)})`;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.arc(x, y, 125, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,220,160,0.85)';
+    ctx.beginPath(); ctx.arc(x, y, 125 * k, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.restore();
+  shadow(ctx, x, y + 14, 44, 10);
+  pxBlit(ctx, sprHulkPx(tele ? 1 : 0), x, y + 15, {
+    flip: dir < 0, dy: heave * 0.3,
+    alpha: Math.max(0, Math.min(1, sh.fade)), flash: sh.flash > 0,
+  });
+  { // the Hollow should know how much mountain is left
+    const w = 74, bx = x - w / 2, by = y - 72 + heave * 0.3;
+    ctx.font = 'bold 9px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(8,8,10,0.6)';
+    ctx.fillText('EMBER HULK', x + 1, by - 3);
+    ctx.fillStyle = '#ffd9b0';
+    ctx.fillText('EMBER HULK', x, by - 4);
+    rr(ctx, bx, by, w, 6, 3);
+    ctx.fillStyle = 'rgba(8,10,14,0.66)'; ctx.fill();
+    const frac = Math.max(0, sh.hp / sh.maxHp);
+    if (frac > 0) {
+      rr(ctx, bx + 1, by + 1, (w - 2) * frac, 4, 2);
+      ctx.fillStyle = '#e86a17'; ctx.fill();
+    }
+    ctx.textAlign = 'left';
+  }
 }
