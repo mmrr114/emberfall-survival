@@ -87,7 +87,7 @@ function newRun(seed) {
       hp: 100, hunger: 100, invuln: 0, actCd: 0,
     },
     inv: { wood: 0, stone: 0, berries: 0, roast: 0 },
-    structures: [], shades: [], particles: [], floaters: [],
+    structures: [], shades: [], particles: [], ambient: [], floaters: [],
     buildMode: null, ghost: null, target: null,
     nearFire: false, inShelter: false,
     cam: { x: WORLD_W / 2 - VIEW_W / 2, y: WORLD_H / 2 - VIEW_H / 2 },
@@ -233,10 +233,16 @@ function spawnShade(s) {
     ok = dist(x, y, p.x, p.y) > 430 && !inPond(s.world, x, y, 0);
   }
   if (!ok) { x = p.x > WORLD_W / 2 ? 60 : WORLD_W - 60; y = p.y > WORLD_H / 2 ? 60 : WORLD_H - 60; }
-  const maxHp = 26 + s.day * 8;
+  // From night 2 the Hollow also sends stalkers: smaller, quicker shades with
+  // a violet cast that cannot take as much light (or dish out as much hurt).
+  const stalker = s.day >= 2 && s.rng.chance(0.35);
+  const maxHp = Math.round((26 + s.day * 8) * (stalker ? 0.6 : 1));
+  const baseSpeed = 92 + s.day * 5;
   s.shades.push({
-    x, y, hp: maxHp, maxHp,
-    speed: Math.min(148, 92 + s.day * 5),
+    x, y, kind: stalker ? 'stalker' : 'shade', hp: maxHp, maxHp,
+    speed: stalker ? Math.min(196, baseSpeed * 1.38) : Math.min(148, baseSpeed),
+    scale: stalker ? 0.78 : 1,
+    dmg: stalker ? 6 : SHADE_TOUCH_DAMAGE,
     dir: p.x >= x ? 1 : -1, fade: 1, phase: s.rng.range(0, 6.28),
     lunging: 0, lungeCd: s.rng.range(2, 4.5),
   });
@@ -300,7 +306,7 @@ function updateShades(s, dt) {
       continue;
     }
     if (dP < 25 && p.invuln <= 0) {
-      p.hp -= SHADE_TOUCH_DAMAGE;
+      p.hp -= sh.dmg ?? SHADE_TOUCH_DAMAGE;
       p.invuln = 0.6;
       s.hurtFlash = 1;
       const ka = Math.atan2(p.y - sh.y, p.x - sh.x);
@@ -310,6 +316,78 @@ function updateShades(s, dt) {
       sh.lunging = 0; sh.lungeCd = 2.2;
       SFX.hurt();
     }
+  }
+}
+
+// ---------------- ambient particles: embers & fireflies ----------------
+// A separate, cheap list from the burst particles: warm embers drift up from
+// the lantern and the campfires, and fireflies blink in the dark away from
+// light. Capped hard so it can never grow teeth; spawned only from update(),
+// so a frozen shot scene simply has none.
+const AMBIENT_CAP = 90;
+const FIREFLY_MAX = 14;
+
+function spawnAmbient(s) {
+  if (s.ambient.length >= AMBIENT_CAP) return;
+  const p = s.player;
+  if (s.rng.chance(0.35)) { // lantern embers
+    s.ambient.push({
+      kind: 'ember', x: p.x + p.dir * 13 + s.rng.range(-2, 2), y: p.y - 7,
+      vx: s.rng.range(-5, 5), vy: s.rng.range(-30, -16),
+      life: s.rng.range(0.5, 1.1), maxLife: 1.1, size: s.rng.range(1.2, 2.4),
+      phase: s.rng.range(0, 6.28),
+    });
+  }
+  for (const st of s.structures) { // campfire embers, slower and longer-lived
+    if (st.kind === 'campfire' && s.rng.chance(0.3)) {
+      s.ambient.push({
+        kind: 'ember', x: st.x + s.rng.range(-7, 7), y: st.y - 10,
+        vx: s.rng.range(-5, 5), vy: s.rng.range(-38, -22),
+        life: s.rng.range(0.6, 1.3), maxLife: 1.3, size: s.rng.range(1.3, 2.6),
+        phase: s.rng.range(0, 6.28),
+      });
+    }
+  }
+  if (s.darkness > 0.45) { // fireflies keep their distance from every light
+    let flies = 0;
+    for (const a of s.ambient) if (a.kind === 'fly') flies++;
+    if (flies < FIREFLY_MAX && s.rng.chance(0.25)) {
+      const x = clamp(s.cam.x + s.rng.range(-40, VIEW_W + 40), 20, WORLD_W - 20);
+      const y = clamp(s.cam.y + s.rng.range(-40, VIEW_H + 40), 20, WORLD_H - 20);
+      let clear = dist(x, y, p.x, p.y) > LIGHT.lantern + 46;
+      if (clear) {
+        for (const st of s.structures) {
+          const r = st.kind === 'campfire' ? LIGHT.campfire : LIGHT.shelter;
+          if (dist(x, y, st.x, st.y) < r + 34) { clear = false; break; }
+        }
+      }
+      if (clear) {
+        s.ambient.push({
+          kind: 'fly', x, y, vx: s.rng.range(-7, 7), vy: s.rng.range(-5, 5),
+          life: s.rng.range(4, 8), maxLife: 8, size: s.rng.range(1.4, 2.2),
+          phase: s.rng.range(0, 6.28),
+        });
+      }
+    }
+  }
+}
+
+function updateAmbient(s, dt) {
+  for (let i = s.ambient.length - 1; i >= 0; i--) {
+    const a = s.ambient[i];
+    a.life -= dt;
+    if (a.life <= 0) { s.ambient.splice(i, 1); continue; }
+    if (a.kind === 'ember') {
+      a.vy -= 24 * dt; // buoyant: embers keep drifting up as they cool
+      a.vx += Math.sin(s.time * 4 + a.phase) * 9 * dt;
+    } else { // fireflies wander on slow sine drifts, never in a hurry
+      a.vx += Math.sin(s.time * 0.9 + a.phase) * 13 * dt;
+      a.vy += Math.cos(s.time * 0.7 + a.phase * 1.7) * 11 * dt;
+      const sp = Math.hypot(a.vx, a.vy);
+      if (sp > 15) { a.vx = (a.vx / sp) * 15; a.vy = (a.vy / sp) * 15; }
+    }
+    a.x += a.vx * dt;
+    a.y += a.vy * dt;
   }
 }
 
@@ -415,6 +493,8 @@ function update(s, dt) {
   }
 
   // particles & floaters
+  spawnAmbient(s);
+  updateAmbient(s, dt);
   for (let i = s.particles.length - 1; i >= 0; i--) {
     const pt = s.particles[i];
     pt.life -= dt;
@@ -499,6 +579,7 @@ function frame(now) {
         f.life -= dt * 0.8; f.y -= 26 * dt;
         if (f.life <= 0) S.floaters.splice(i, 1);
       }
+      updateAmbient(S, dt);
     }
   }
   updateSky(S);

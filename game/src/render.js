@@ -2,7 +2,7 @@
 // beyond the system stack. The world is painted in daylight colours, then a
 // warm dawn/dusk wash and a darkness pass (with light holes punched for the
 // lantern, campfires and shelters) give the day/night cycle its mood.
-import { VIEW_W, VIEW_H, LIGHT, COSTS, TITLE, SUBTITLE, STORY } from './config.js';
+import { VIEW_W, VIEW_H, WORLD_W, WORLD_H, LIGHT, COSTS, TITLE, SUBTITLE, STORY } from './config.js';
 
 let lightCanvas = null;
 function getLightCanvas() {
@@ -80,6 +80,7 @@ export function draw(ctx, S) {
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
   }
   drawDarkness(ctx, S, cam);
+  drawFireflies(ctx, S, cam);
   drawVignette(ctx);
   if (S.hurtFlash > 0.01) {
     ctx.fillStyle = `rgba(190,30,20,${(S.hurtFlash * 0.32).toFixed(3)})`;
@@ -317,35 +318,40 @@ function drawPlayer(ctx, S, cam) {
 function drawShade(ctx, S, sh, cam) {
   const x = sh.x - cam.x, y = sh.y - cam.y;
   const dir = sh.dir >= 0 ? 1 : -1;
+  const stalker = sh.kind === 'stalker';
+  const bodyCol = stalker ? '#1a1030' : '#0b0b13'; // stalkers wear a violet cast
+  const limbCol = stalker ? '#160e2a' : '#0a0a12';
   ctx.save();
   ctx.globalAlpha = Math.max(0, Math.min(1, sh.fade));
+  const sc = sh.scale ?? 1;
+  if (sc !== 1) { ctx.translate(x, y); ctx.scale(sc, sc); ctx.translate(-x, -y); }
   const trot = Math.sin(S.time * 9 + sh.phase) * 3;
-  ctx.fillStyle = 'rgba(8,8,14,0.35)';
+  ctx.fillStyle = stalker ? 'rgba(18,10,34,0.35)' : 'rgba(8,8,14,0.35)';
   for (let i = 0; i < 3; i++) { // smoky wisps
     ctx.beginPath();
     ctx.arc(x - dir * (14 + i * 8), y - 8 + Math.sin(S.time * 3 + i * 2 + sh.phase) * 3, 7 - i * 1.6, 0, Math.PI * 2);
     ctx.fill();
   }
   shadow(ctx, x, y + 8, 20, 5);
-  ctx.strokeStyle = '#0a0a12'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+  ctx.strokeStyle = limbCol; ctx.lineWidth = 4; ctx.lineCap = 'round';
   for (const [ox, ph] of [[-11, 0], [-4, 2.1], [6, 2.1], [13, 0]]) {
     const lift = Math.max(0, Math.sin(S.time * 9 + sh.phase + ph)) * 4;
     ctx.beginPath(); ctx.moveTo(x + ox, y + 2); ctx.lineTo(x + ox, y + 10 - lift); ctx.stroke();
   }
-  ctx.strokeStyle = '#0a0a12'; ctx.lineWidth = 3.4; // tail
+  ctx.strokeStyle = limbCol; ctx.lineWidth = 3.4; // tail
   ctx.beginPath();
   ctx.moveTo(x - dir * 20, y - 6);
   ctx.quadraticCurveTo(x - dir * 30, y - 12 + trot, x - dir * 34, y - 4 + trot);
   ctx.stroke();
-  ctx.fillStyle = '#0b0b13'; // body
+  ctx.fillStyle = bodyCol; // body
   ctx.beginPath(); ctx.ellipse(x, y - 5, 21, 10.5, 0, 0, Math.PI * 2); ctx.fill();
   ctx.beginPath(); ctx.arc(x + dir * 19, y - 11, 8, 0, Math.PI * 2); ctx.fill(); // head
   ctx.beginPath(); // ears
   ctx.moveTo(x + dir * 14, y - 16); ctx.lineTo(x + dir * 16, y - 23); ctx.lineTo(x + dir * 19, y - 17);
   ctx.moveTo(x + dir * 21, y - 17); ctx.lineTo(x + dir * 24, y - 23); ctx.lineTo(x + dir * 25, y - 15);
   ctx.fill();
-  ctx.fillStyle = '#ffb347'; // burning eyes
-  ctx.shadowColor = '#ff9a2e'; ctx.shadowBlur = 7;
+  ctx.fillStyle = stalker ? '#8fe8ff' : '#ffb347'; // burning eyes — ice-blue on a stalker
+  ctx.shadowColor = stalker ? '#4fd2ff' : '#ff9a2e'; ctx.shadowBlur = 7;
   ctx.beginPath(); ctx.arc(x + dir * 21.5, y - 12, 1.7, 0, Math.PI * 2); ctx.fill();
   ctx.beginPath(); ctx.arc(x + dir * 16.5, y - 12, 1.4, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
@@ -357,6 +363,35 @@ function drawParticles(ctx, S, cam) {
     ctx.fillStyle = pt.color;
     ctx.globalAlpha = a;
     ctx.fillRect(pt.x - cam.x - pt.size / 2, pt.y - cam.y - pt.size / 2, pt.size, pt.size);
+  }
+  // ambient embers ride the same pass: they live beside the lights, so the
+  // darkness holes keep them visible; fireflies wait until after the dark.
+  if (S.ambient) {
+    for (const a of S.ambient) {
+      if (a.kind !== 'ember') continue;
+      ctx.globalAlpha = Math.max(0, Math.min(1, a.life / a.maxLife)) * 0.9;
+      ctx.fillStyle = '#ffb35c';
+      ctx.beginPath(); ctx.arc(a.x - cam.x, a.y - cam.y, a.size, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+// Fireflies are drawn after the darkness pass so their glow survives it;
+// their strength follows the dark itself, so dawn washes them out.
+function drawFireflies(ctx, S, cam) {
+  if (!S.ambient || S.darkness <= 0.05) return;
+  for (const a of S.ambient) {
+    if (a.kind !== 'fly') continue;
+    const x = a.x - cam.x, y = a.y - cam.y;
+    if (x < -12 || x > VIEW_W + 12 || y < -12 || y > VIEW_H + 12) continue;
+    const blink = 0.25 + 0.75 * Math.abs(Math.sin(S.time * 1.4 + a.phase));
+    const fade = Math.min(1, a.life) * S.darkness;
+    ctx.fillStyle = '#d8f79a';
+    ctx.globalAlpha = 0.15 * blink * fade;
+    ctx.beginPath(); ctx.arc(x, y, a.size * 3.1, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 0.85 * blink * fade;
+    ctx.beginPath(); ctx.arc(x, y, a.size, 0, Math.PI * 2); ctx.fill();
   }
   ctx.globalAlpha = 1;
 }
@@ -471,6 +506,73 @@ function bar(ctx, x, y, w, h, frac, fill, label) {
   ctx.fillText(label, x + 7, y + h - 3.5);
 }
 
+// ---------------- minimap & hint line ----------------
+
+// The whole Hollow at a glance, tucked under the vitals: pond, the keeper's
+// light-works and the keeper, with the camera's view framed. 150x100 keeps
+// the world's 3:2 shape honest (scale 0.0625 on both axes).
+function drawMinimap(ctx, S) {
+  const MW = 150, MH = 100, MX = 14, MY = 80;
+  const sx = MW / WORLD_W, sy = MH / WORLD_H;
+  rr(ctx, MX, MY, MW, MH, 8);
+  ctx.fillStyle = 'rgba(8,12,9,0.58)'; ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.20)'; ctx.lineWidth = 1; ctx.stroke();
+  ctx.save();
+  rr(ctx, MX, MY, MW, MH, 8); ctx.clip();
+  const pd = S.world.pond;
+  ctx.fillStyle = 'rgba(84,132,178,0.85)';
+  ctx.beginPath(); ctx.ellipse(MX + pd.x * sx, MY + pd.y * sy, Math.max(3, pd.rx * sx), Math.max(2, pd.ry * sy), 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.30)'; ctx.lineWidth = 1;
+  ctx.strokeRect(MX + S.cam.x * sx, MY + S.cam.y * sy, VIEW_W * sx, VIEW_H * sy);
+  for (const st of S.structures) {
+    const x = MX + st.x * sx, y = MY + st.y * sy;
+    if (st.kind === 'campfire') {
+      ctx.fillStyle = '#f7a83d';
+      ctx.beginPath(); ctx.arc(x, y, 2.4, 0, Math.PI * 2); ctx.fill();
+    } else {
+      ctx.fillStyle = '#d8b25c';
+      ctx.fillRect(x - 3, y - 3, 6, 6);
+    }
+  }
+  const px = MX + S.player.x * sx, py = MY + S.player.y * sy;
+  ctx.fillStyle = '#10131a';
+  ctx.beginPath(); ctx.arc(px, py, 3.6, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#ffe9a8';
+  ctx.beginPath(); ctx.arc(px, py, 2.5, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+// One quiet line of advice under the clock, following the state of the run.
+function hintFor(S) {
+  const p = S.player;
+  if (p.hunger <= 0) return 'Starving — eat berries (F), or cook at a campfire';
+  if (p.hunger < 25 && (S.inv.roast > 0 || S.inv.berries > 0)) return 'Eat something soon (F)';
+  const tod = S.tod;
+  if (tod > 0.53 && tod < 0.985) {
+    return S.inShelter ? 'Safe in the shelter’s light — rest and heal' : 'The Shades fear light — stay in the glow';
+  }
+  if (tod >= 0.44 && tod <= 0.53) return 'Night is coming — stay near light';
+  if (!S.buildMode
+    && S.inv.wood >= COSTS.campfire.wood && S.inv.stone >= COSTS.campfire.stone
+    && !S.structures.some((st) => st.kind === 'campfire')) {
+    return 'Press B to build a campfire';
+  }
+  if (tod < 0.44) return 'Gather wood and stone before dark';
+  return null;
+}
+
+function drawHint(ctx, S) {
+  const hint = hintFor(S);
+  if (!hint) return;
+  ctx.font = '11.5px system-ui, sans-serif';
+  const w = ctx.measureText(hint).width + 18;
+  const x = VIEW_W - 14 - w;
+  rr(ctx, x, 78, w, 19, 9);
+  ctx.fillStyle = 'rgba(6,8,12,0.42)'; ctx.fill();
+  ctx.fillStyle = 'rgba(245,240,220,0.78)';
+  ctx.fillText(hint, x + 9, 91.5);
+}
+
 function drawHUD(ctx, S) {
   const p = S.player;
   // vitals
@@ -495,6 +597,12 @@ function drawHUD(ctx, S) {
   const isDay = S.tod < 0.5;
   ctx.fillStyle = isDay ? '#f7b731' : '#cfd8ea';
   ctx.beginPath(); ctx.arc(cx + Math.cos(a) * 13, cy + Math.sin(a) * 13, isDay ? 4.6 : 3.8, 0, Math.PI * 2); ctx.fill();
+
+  // minimap & the keeper's hint — in play only, never over the title
+  if (S.mode === 'play' || S.mode === 'pause') {
+    drawMinimap(ctx, S);
+    drawHint(ctx, S);
+  }
 
   // inventory
   const items = [
