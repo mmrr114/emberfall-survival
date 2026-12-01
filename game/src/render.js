@@ -167,7 +167,15 @@ export function clockText(tod) {
 }
 
 export function draw(ctx, S) {
-  const cam = S.cam;
+  // The camera, with the earth's answer in it: when S.shake runs (a blow
+  // taken, the Hulk's slam come down), the world itself is offset by a
+  // breath of deterministic tremor — the minimap and panels, which read
+  // S.cam directly, keep their footing.
+  let cam = S.cam;
+  if (S.shake > 0.05) {
+    const m = Math.min(7, S.shake);
+    cam = { x: S.cam.x + Math.sin(S.time * 63) * m, y: S.cam.y + Math.cos(S.time * 57) * m * 0.72 };
+  }
   const dl = S.daylight;
   ctx.clearRect(0, 0, VIEW_W, VIEW_H);
 
@@ -4534,6 +4542,37 @@ function drawHint(ctx, S) {
   ctx.fillText(hint, x + 9, 91.5);
 }
 
+// The road itself, worn at the top of the screen where a new keeper's
+// eye lands first: one persistent line that follows the win path from
+// real state — survive, gather the shards, return, relight. The hint
+// line below the clock still handles the moment; this handles the quest.
+function objectiveFor(S) {
+  if (S.shards >= 3) return 'Return to the beacon — relight the Hollow!';
+  if (!S.structures.some((st) => st.kind === 'campfire')) {
+    return 'Survive — gather wood & stone, and raise a campfire (B) before dark';
+  }
+  return `Recover the Ember Shards — ${S.shards}/3 · the minimap glimmers where they lie`;
+}
+
+function drawObjective(ctx, S) {
+  const text = objectiveFor(S);
+  ctx.font = 'bold 12px system-ui, sans-serif';
+  const w = ctx.measureText(text).width + 36;
+  const x = VIEW_W / 2 - w / 2;
+  rr(ctx, x, 12, w, 22, 11);
+  ctx.fillStyle = 'rgba(6,8,12,0.52)'; ctx.fill();
+  ctx.strokeStyle = 'rgba(255,210,61,0.35)'; ctx.lineWidth = 1; ctx.stroke();
+  ctx.save();
+  ctx.translate(x + 15, 23); ctx.rotate(Math.PI / 4);
+  ctx.fillStyle = S.shards >= 3 ? '#ffd23d' : '#ffb347';
+  ctx.fillRect(-3.4, -3.4, 6.8, 6.8);
+  ctx.restore();
+  ctx.fillStyle = '#ffe9a8';
+  ctx.textAlign = 'center';
+  ctx.fillText(text, x + w / 2 + 7, 27);
+  ctx.textAlign = 'left';
+}
+
 // The sky's temper as a pocket glyph, for the clock panel's third line.
 function drawWeatherIcon(ctx, x, y, kind, S) {
   ctx.save();
@@ -4753,6 +4792,7 @@ function drawHUD(ctx, S) {
   if (S.mode === 'play' || S.mode === 'pause') {
     drawMinimap(ctx, S);
     drawHint(ctx, S);
+    drawObjective(ctx, S);
     drawStatusChips(ctx, S);
   }
 
@@ -5412,13 +5452,37 @@ function drawTitle(ctx, S) {
   ctx.fillStyle = '#fff3c4';
   ctx.fillRect(lx - 3.5, ly - 5 + Math.sin(S.time * 6) * 1.2, 7, 11);
 
+  // Embers on the title wind: a dozen sparks riding up past the name,
+  // placed by hash and hour alone, so the screen breathes in the live
+  // game and stands identical in a staged frame.
+  for (let i = 0; i < 16; i++) {
+    const speed = 7 + (i % 5) * 2.2;
+    const ex = ((i * 331.7) % (VIEW_W + 40)) - 20 + Math.sin(S.time * 0.4 + i * 1.93) * 16;
+    const ey = VIEW_H + 12 - ((S.time * speed + i * 83) % (VIEW_H + 24));
+    const tw = 0.35 + 0.65 * Math.abs(Math.sin(S.time * 1.3 + i * 2.7));
+    ctx.globalAlpha = 0.5 * tw;
+    ctx.fillStyle = i % 3 ? '#ffb35c' : '#ffd98a';
+    ctx.beginPath(); ctx.arc(ex, ey, 1.3 + (i % 3) * 0.6, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
   ctx.textAlign = 'center';
   ctx.fillStyle = '#f7e8bd';
   ctx.font = 'bold 64px Georgia, serif';
+  try { ctx.letterSpacing = '5px'; } catch { /* an older canvas: the name stands unspaced */ }
   ctx.fillText(TITLE, VIEW_W / 2, 196);
+  try { ctx.letterSpacing = '0px'; } catch { /* as above */ }
   ctx.fillStyle = '#d8b25c';
   ctx.font = 'italic 21px Georgia, serif';
   ctx.fillText(SUBTITLE, VIEW_W / 2, 228);
+  // a gold rule and diamond, the seal under the name
+  ctx.strokeStyle = 'rgba(216,178,92,0.75)'; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.moveTo(VIEW_W / 2 - 120, 240); ctx.lineTo(VIEW_W / 2 - 12, 240); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(VIEW_W / 2 + 12, 240); ctx.lineTo(VIEW_W / 2 + 120, 240); ctx.stroke();
+  ctx.save();
+  ctx.translate(VIEW_W / 2, 240); ctx.rotate(Math.PI / 4);
+  ctx.fillStyle = '#d8b25c'; ctx.fillRect(-3.6, -3.6, 7.2, 7.2);
+  ctx.restore();
   ctx.fillStyle = 'rgba(245,240,220,0.88)';
   ctx.font = '14.5px system-ui, sans-serif';
   wrapText(ctx, STORY, VIEW_W / 2, 262, 520, 21);

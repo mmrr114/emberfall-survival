@@ -233,7 +233,7 @@ function newRun(seed) {
     buildMode: null, ghost: null, target: null,
     nearFire: false, inShelter: false,
     cam: { x: WORLD_W / 2 - VIEW_W / 2, y: WORLD_H / 2 - VIEW_H / 2 },
-    spawnTimer: 4, hurtFlash: 0, msg: null, msgT: 0,
+    spawnTimer: 4, hurtFlash: 0, shake: 0, msg: null, msgT: 0,
     stats: { wood: 0, stone: 0, berries: 0, roast: 0, built: 0, time: 0 },
     overStats: null, wonStats: null,
   };
@@ -307,6 +307,7 @@ function hurtPlayer(s, dmg, fromX, fromY, pierce = 0, elemSrc = false) {
   p.hp -= taken;
   p.invuln = 0.6;
   s.hurtFlash = 1;
+  s.shake = Math.max(s.shake || 0, 2.6); // a blow taken lands in the knees as much as the flesh
   const ka = Math.atan2(p.y - fromY, p.x - fromX);
   p.x = clamp(p.x + Math.cos(ka) * 22, 16, WORLD_W - 16);
   p.y = clamp(p.y + Math.sin(ka) * 22, 16, WORLD_H - 16);
@@ -4534,6 +4535,13 @@ function spawnHulk(s) {
 // One road for everything the keeper's side unmakes: the burst, the word,
 // and whatever the thing was carrying. (The caller splices.)
 function killHostile(s, sh) {
+  // Every unmaking pops: a breath of dark, and of the hunter's own
+  // element, in the moment it comes apart. (The Revenant and the Hulk
+  // keep their larger farewells, below.)
+  if (sh.kind !== 'revenant' && sh.kind !== 'hulk') {
+    burst(s, sh.x, sh.y - 8, '#454b58', 9, 52);
+    burst(s, sh.x, sh.y - 8, ELEMENT_COLORS[hostileElem(sh)] || '#8a7fd6', 5, 40);
+  }
   // experience, paid first: the deed teaches the hand that landed the
   // last blow — a won-over ally who finished it grows herself; every
   // other road (the keeper's hand, their arts, their engines) pays the
@@ -4774,6 +4782,7 @@ function updateHulk(s, sh, dt) {
       burst(s, sh.x, sh.y, '#e86a17', 22, 95);
       burst(s, sh.x, sh.y, '#8a6f4d', 14, 70);
       SFX.boom();
+      if (dP < 380) s.shake = Math.max(s.shake || 0, 6); // the ground answers the mountain, near enough to feel it
       // the dragonborn's regard turns the mountain's own fire aside — and
       // a Pyrophile keeper, loving fire, stands a little too close to it
       if (dist(p.x, p.y, sh.x, sh.y) < 125) hurtPlayer(s, 22 * (s.dscale ? 0.7 : 1) * (hasTrait(s, 'pyrophile') ? 1.15 : 1), sh.x, sh.y, 0.25, true); // a mountain lands through a quarter of any armour — and its fire is an elemental blow
@@ -5224,6 +5233,7 @@ function update(s, dt) {
   p.invuln = Math.max(0, p.invuln - dt);
   p.actCd = Math.max(0, p.actCd - dt);
   s.hurtFlash = Math.max(0, s.hurtFlash - dt * 2.2);
+  s.shake = Math.max(0, (s.shake || 0) - dt * 16); // the tremor spends itself quickly, like breath
 
   // context
   s.target = nearestResource(s.world, p.x, p.y, INTERACT_RANGE);
