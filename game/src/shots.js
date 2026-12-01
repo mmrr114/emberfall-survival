@@ -67,6 +67,7 @@ export function stagePlay(S) {
     id: mir.id, def: mir, color: mir.color, state: 'ally',
     x: S.player.x - 40, y: S.player.y + 20, vx: 0, vy: 0, atkCd: 1.4,
     phase: 0.8, dir: 1, flash: 0,
+    level: 2, xp: 10, // a season at the keeper's side, and it shows
   }];
   S.stagedCritters = [];
   S.dialogue = {
@@ -85,6 +86,11 @@ export function stagePlay(S) {
   // hip, and a swordsman's education already under way (Blade 35, a
   // traveller's Bow 12), with a point banked against the Tree.
   S.cls = 'warden';
+  // The staged keeper is a woman: long hair under the hood, the telling
+  // the screenshots keep. (The live game asks at the gender screen; the
+  // staging answers for her, as it answers class and traits below.)
+  S.gender = 'f';
+  S.level = 3; S.xp = 18; S.pipLevel = 2; // a keeper already growing into the Hollow
   // …and a nature to walk it with: Moon-Kissed for the altar's hour, and a
   // Night Owl's thirst — the traits ride the same state the live game sets.
   S.traits = ['moonkissed', 'nightowl'];

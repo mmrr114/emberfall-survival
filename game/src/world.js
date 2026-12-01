@@ -528,6 +528,16 @@ export function generateWorld(seed) {
     clearAround(spot.x, spot.y, 58);
     folkAvoid.push([spot.x, spot.y, 170]);
   }
+  // ---- the last two tablets -------------------------------------------------
+  // Set down after even the households have had their pick of the stream,
+  // so no older stone in the Hollow moves: the guilds' tablet (id 6) and
+  // the war's tablet (id 7), each a fair walk into open country.
+  {
+    const t7 = drySpot(260, 940, [...folkAvoid, ...world.tablets.map((t) => [t.x, t.y, 210])], 30);
+    world.tablets.push({ x: t7.x, y: t7.y, r: 14, id: 6 });
+    const t8 = drySpot(260, 940, [...folkAvoid, ...world.tablets.map((t) => [t.x, t.y, 210])], 30);
+    world.tablets.push({ x: t8.x, y: t8.y, r: 14, id: 7 });
+  }
   return world;
 }
 

@@ -18,10 +18,20 @@ export const COSTS = {
   wall: { wood: 3, stone: 0 },
   spikes: { wood: 2, stone: 1 },
   brazier: { wood: 6, stone: 4 },
+  // the second rank of the keeper's works (build menu, page two of the mind)
+  tower: { wood: 10, stone: 6 },
+  granary: { wood: 8, stone: 4 },
+  workshop: { wood: 10, stone: 5 },
+  infirmary: { wood: 8, stone: 3 },
+  totem: { wood: 5, stone: 4 },
+  ballista: { wood: 12, stone: 6 },
+  bell: { wood: 4, stone: 2 },
+  ditch: { wood: 3, stone: 1 },
+  garden: { wood: 4, stone: 2 },
 };
 
 // Light radii: shades fear all of these; the shelter's is a hard wall to them.
-export const LIGHT = { lantern: 80, campfire: 158, shelter: 198, torch: 95, brazier: 175 };
+export const LIGHT = { lantern: 80, campfire: 158, shelter: 198, torch: 95, brazier: 175, tower: 130 };
 export const COOK_RANGE = 68;
 
 // ---- territory & the keeper's works -----------------------------------------
@@ -29,9 +39,16 @@ export const COOK_RANGE = 68;
 // claimed: the night must enter from outside it, and chew through whatever
 // the keeper has built in its way. Walls are the teeth of the claim.
 export const TERRITORY_R = 230;
-export const STRUCT_HP = { campfire: 60, shelter: 120, torch: 40, wall: 170, brazier: 90 };
+export const TOWER_TERRITORY_R = 150; // a watchtower claims a smaller circle than a hearth does
+export const STRUCT_HP = {
+  campfire: 60, shelter: 120, torch: 40, wall: 170, brazier: 90,
+  tower: 80, granary: 70, workshop: 70, infirmary: 70, totem: 50, ballista: 80, bell: 40,
+  garden: 40, feast: 30,
+};
 export const SPIKE_CHARGES = 6; // a spike trap bites this many times before it wants re-arming
 export const SPIKE_DAMAGE = 30;
+export const DITCH_CHARGES = 14; // a spike ditch spends itself more slowly, and more often
+export const DITCH_DAMAGE = 6; // …but each crossing costs the night far less blood
 
 export const FOOD = {
   berry: { hunger: 20, health: 0 },
@@ -40,7 +57,46 @@ export const FOOD = {
   cake: { hunger: 45, health: 5 }, // Sally's Spice Cake: a dune at noon, in a slice
   tea: { hunger: 100, health: 0 }, // Spirit Tea: a full belly and light feet (see teaT)
   draught: { hunger: 0, health: 0 }, // the Umbral Draught feeds nothing but the eyes (see nightsight)
+  // the cook-fire's newer pages — each carries one legible blessing (see main.js)
+  skewer: { hunger: 26, health: 0 }, // Mushroom Skewer: the fen lights your eyes (Night Sight, briefly)
+  pie: { hunger: 55, health: 6 }, // Berry Pie: the biggest hunger in the pot
+  herbalstew: { hunger: 30, health: 18 }, // Herbal Stew: mends now, and keeps mending (Herbal Warmth)
+  spiced: { hunger: 48, health: 7 }, // Spiced Roast: a roast with an argument in it (Fired Up)
+  moontea: { hunger: 10, health: 0 }, // Moonpetal Tea: feeds the lantern more than the keeper
+  fish: { hunger: 34, health: 6 }, // Emberfish, raw off the line: honest food, no blessing
+  grilled: { hunger: 40, health: 8 }, // Grilled Fish: the pond, over fire (Tide-Blessed, see main.js)
 };
+
+// ---- the cook-fire's recipes ------------------------------------------------
+// F at a campfire opens the pot: a number chooses, the ingredients leave the
+// pack, and the dish arrives. `needs`/`gives` are inventory keys in main.js;
+// `note` is what the panel tells the keeper the dish is worth.
+export const RECIPES = [
+  { id: 'roast', name: 'Roast Berries', needs: { berries: 1 }, gives: 'roast', note: 'Hunger 42 · mends 7' },
+  { id: 'skewer', name: 'Mushroom Skewer', needs: { mushroom: 1, wood: 1 }, gives: 'skewer', note: 'Hunger 26 · Night Sight 20s' },
+  { id: 'pie', name: 'Berry Pie', needs: { berries: 2 }, gives: 'pie', note: 'Hunger 55 · mends 6' },
+  { id: 'herbalstew', name: 'Herbal Stew', needs: { mushroom: 1, berries: 1 }, gives: 'herbalstew', note: 'Hunger 30 · mends 18 · Warmth 30s' },
+  { id: 'spiced', name: 'Spiced Roast', needs: { roast: 1, mushroom: 1 }, gives: 'spiced', note: 'Hunger 48 · Fired Up 45s' },
+  { id: 'grilledfish', name: 'Grilled Fish', needs: { fish: 1, wood: 1 }, gives: 'grilled', note: 'Hunger 40 · Tide-Blessed 40s' },
+  { id: 'moontea', name: 'Moonpetal Tea', needs: { moonpetal: 1 }, gives: 'moontea', note: 'Hunger 10 · +30 Emberlight · regen 40s' },
+];
+
+// How long a Garden Plot (Herbalist II) takes to raise its next crop.
+export const GARDEN_GROW = 26;
+
+// ---- the keeper's kit: utility craft -----------------------------------------
+// The forge's third page: small, useful things, priced in whatever the
+// Hollow provides — wood and stone, but also berries and fen mushrooms.
+// `cost` keys are inventory keys, spent by craftItem in main.js; the use key
+// in each blurb is the key that spends the thing again, out in the world.
+export const CRAFTS = [
+  { id: 'bandage', name: 'Bandage', cost: { wood: 2 }, blurb: 'H — bind a wound: +25 health over 5s, while no hunter is near' },
+  { id: 'antidote', name: 'Antidote Draught', cost: { mushroom: 1, berries: 1 }, blurb: 'N — clears Stung and Gloom, and waxes the rain off you for 60s' },
+  { id: 'oil', name: 'Lantern Oil', cost: { berries: 3 }, blurb: 'L — the lantern reaches a quarter farther until dawn' },
+  { id: 'kit', name: 'Repair Kit', cost: { wood: 3, stone: 2 }, blurb: 'U — mend one of your works whole, at once, for no wood' },
+  { id: 'bait', name: 'Beast Bait', cost: { berries: 3 }, blurb: 'V — a smell the night prefers to you, for 10s' },
+  { id: 'candle', name: 'Ward Candle', cost: { wood: 2, stone: 1 }, blurb: 'O — a small light no plain Shade will cross; it dies at dawn' },
+];
 
 export const HUNGER_DRAIN = { base: 0.42, sprint: 0.95, nightMul: 1.5 };
 export const STARVE_DPS = 2.5;
@@ -225,7 +281,8 @@ export const classMaxHp = (cls, sturdy) => (CLASS_BY_ID[cls] ? CLASS_BY_ID[cls].
 
 // ---- arms & armour: the equipment tables ----------------------------------------
 // slot: 'weapon' | 'armour' | 'charm'. A weapon has a type and an element; an
-// armour a `def` (fraction of harm turned aside); a charm a small passive the
+// armour an `armor` value — a plain number the keeper can read, turned into
+// harm turned aside by armorReduction below; a charm a small passive the
 // rules read by id. `cost` is the forge price at a campfire — null means the
 // Hollow gives it some other way (a class's birthright, a hunter's drop, a
 // won-over soul's gratitude). These equipment charms are their own things,
@@ -249,18 +306,32 @@ export const GEAR = {
   'gale-dagger': { slot: 'weapon', name: 'Gale Dagger', type: 'dagger', elem: 'wind', dmg: 24, cost: { wood: 7, stone: 4 }, blurb: 'It cuts the way the tower wind argues' },
   'quarry-hammer': { slot: 'weapon', name: 'Quarry Hammer', type: 'hammer', elem: 'earth', dmg: 18, cost: { wood: 8, stone: 5 }, blurb: 'It built the beacon. It can unbuild the night' },
   'thunder-maul': { slot: 'weapon', name: 'Thunder Maul', type: 'hammer', elem: 'lightning', dmg: 26, cost: { wood: 12, stone: 8 }, blurb: 'A sledge with a storm in the head' },
-  'keeper-cloak': { slot: 'armour', name: 'Keeper’s Cloak', def: 0.08, cost: null, blurb: 'Waxed wool and a hundred years of weather' },
-  'barkplate': { slot: 'armour', name: 'Barkplate Armour', def: 0.16, cost: { wood: 10, stone: 4 }, blurb: 'Pine bark, boiled and strapped' },
-  'frostweave': { slot: 'armour', name: 'Frostweave Mail', def: 0.22, chill: true, cost: { wood: 9, stone: 7 }, blurb: 'The frost takes hold at half its pace' },
-  'lurker-hide': { slot: 'armour', name: 'Lurker-Hide Armour', def: 0.24, cost: null, blurb: 'The fen’s brute, worn the other way round' },
-  'dawnplate': { slot: 'armour', name: 'Dawnplate Armour', def: 0.30, cost: { wood: 14, stone: 10 }, blurb: 'Stone and heartwood, sworn to the morning' },
+  'keeper-cloak': { slot: 'armour', name: 'Keeper’s Cloak', armor: 5, cost: null, blurb: 'Waxed wool and a hundred years of weather' },
+  'barkplate': { slot: 'armour', name: 'Barkplate Armour', armor: 11, cost: { wood: 10, stone: 4 }, blurb: 'Pine bark, boiled and strapped' },
+  'frostweave': { slot: 'armour', name: 'Frostweave Mail', armor: 17, chill: true, cost: { wood: 9, stone: 7 }, blurb: 'The frost takes hold at half its pace' },
+  'lurker-hide': { slot: 'armour', name: 'Lurker-Hide Armour', armor: 19, cost: null, blurb: 'The fen’s brute, worn the other way round' },
+  'dawnplate': { slot: 'armour', name: 'Dawnplate Armour', armor: 26, cost: { wood: 14, stone: 10 }, blurb: 'Stone and heartwood, sworn to the morning' },
   'emberheart': { slot: 'charm', name: 'Emberheart Charm', cost: { wood: 4, stone: 3 }, blurb: 'Emberlight refills 25% faster' },
   'wardstone': { slot: 'charm', name: 'Wardstone', cost: { wood: 3, stone: 6 }, blurb: 'Works you build stand 30% stronger' },
   'windstep': { slot: 'charm', name: 'Windstep Charm', cost: { wood: 5, stone: 2 }, blurb: 'Movement +6% — the wind, subcontracted' },
   'hunter-charm': { slot: 'charm', name: 'Hunter’s Charm', cost: { wood: 6, stone: 3 }, blurb: 'Weapon strikes land 10% harder' },
   'mooncharm': { slot: 'charm', name: 'Mooncharm', cost: { wood: 4, stone: 5 }, blurb: 'Proficiency grows 50% faster' },
+  // ---- the regalia: three pieces no forge makes and no stall buys --------
+  // They wake with the keeper (see RELIC_TIERS): the Arm's type, element and
+  // damage, and the Mantle's Armor, are rewritten by main.js's syncRelics as
+  // the keeper's calling, attunement and awakening change — the values here
+  // are the Dormant tier's, and the names gain their tier as they wake.
+  'dawnkeeper-arm': { slot: 'weapon', name: 'Dawnkeeper’s Arm · Dormant', type: 'blade', elem: 'fire', dmg: 13, cost: null, relic: true, blurb: 'The first keeper’s arm: it takes the shape of your calling, and the element of your heart' },
+  'keeper-mantle': { slot: 'armour', name: 'Keeper’s Mantle · Dormant', armor: 8, cost: null, relic: true, blurb: 'Woven from beacon-cloth: it turns aside the elements themselves' },
+  'heart-of-hollow': { slot: 'charm', name: 'Heart of the Hollow · Dormant', cost: null, relic: true, blurb: 'The Hollow’s regard, worn at the throat: learning comes faster, and the ember deeper' },
 };
 export const GEAR_ORDER = Object.keys(GEAR);
+// Armour, as the keeper reads it: a plain Armor value, and the share of harm
+// it turns aside — Armor / (Armor + 60), so every further point is worth a
+// little less than the last, and no suit of anything turns aside more than
+// 60%. The five suits map to their old fractional shares (8/16/22/24/30%)
+// closely: 5 → 7.7%, 11 → 15.5%, 17 → 22.1%, 19 → 24.1%, 26 → 30.2%.
+export const armorReduction = (armor) => Math.min(0.6, (armor || 0) / ((armor || 0) + 60));
 // How each arm is swung: a melee arc before the keeper, or a shot that flies.
 export const WEAPON_STYLE = {
   blade: { mode: 'melee', range: 50, arc: 1.9, cd: 0.42 },
@@ -405,5 +476,329 @@ export const NPC_TRAITS = {
 };
 // The keeper's true ceiling: class frame, the tree's Sturdy Frame, and the
 // Fragile Grace trade — one helper, so main.js and render.js never disagree.
-export const keeperMaxHp = (cls, sturdy, traits) =>
-  classMaxHp(cls, sturdy) - ((traits || []).includes('fragilegrace') ? 10 : 0);
+// Part 4 folds the keeper's growth into the same sum: +3 health for every
+// level past the first (the road itself toughens), and +6 for every point
+// of Vigor past its base of 5.
+export const keeperMaxHp = (cls, sturdy, traits, level = 1, vigor = 5) =>
+  classMaxHp(cls, sturdy) - ((traits || []).includes('fragilegrace') ? 10 : 0)
+  + Math.max(0, (level || 1) - 1) * 3 + Math.max(0, (vigor || 5) - 5) * 6;
+
+// ---- the web of the Hollow: how the factions stand with each other -----------
+// Beyond their regard for the keeper, the ten factions keep regard for one
+// another — allies, warm friends, rivals, and two pairs who would see each
+// other unmade. Levels: 2 sworn allies · 1 warm · 0 no account · −1 rivals ·
+// −2 hostile. The matrix is symmetric and seeded from the rivalries the
+// Hollow's errands already speak of (the Court and the Market, frost and
+// fire); it drifts, slowly, with what the keeper does (see main.js), and the
+// keeper's panel reads it as friend/foe marks. Unlisted pairs stand at 0.
+export const FACTION_RELATIONS = [
+  { a: 'court', b: 'umbral', level: -2 }, // the Court and the Market: an old, total enmity
+  { a: 'court', b: 'altar', level: -1 }, // two courts, one night: courtesy with edges
+  { a: 'altar', b: 'umbral', level: -1 }, // the moon keeps accounts the Market would rather burn
+  { a: 'shrine', b: 'emberkin', level: -1 }, // frost and fire, each certain the other is weather
+  { a: 'umbral', b: 'glimmer', level: -1 }, // the Market bottles fireflies; the glade has noticed
+  { a: 'wilds', b: 'umbral', level: -1 }, // the Market would pave the garden, given a quiet year
+  { a: 'shrine', b: 'altar', level: 1 }, // candle and moon: the shrine rings for both
+  { a: 'altar', b: 'glimmer', level: 1 }, // moon-and-glimmer kinship, older than either court
+  { a: 'court', b: 'emberkin', level: 1 }, // fire recognises fire, across every other quarrel
+  { a: 'umbral', b: 'emberkin', level: 1 }, // the Market sells the Kin their salt; the Kin pay in full
+  { a: 'rangers', b: 'court', level: 1 }, // the wood keeps the Court's roads, and is remembered for it
+  { a: 'sky', b: 'court', level: 1 }, // the tower carries the Court's letters, and keeps its secrets
+  { a: 'scavengers', b: 'umbral', level: 1 }, // two merchants, one night: the dunes and the dark split the trade
+  { a: 'sky', b: 'glimmer', level: 1 }, // wind and fireflies have always been in correspondence
+];
+// Two-letter marks, for the panel's diplomacy column: each faction's
+// strongest friend and bitterest foe, worn beside its name.
+export const FACTION_SHORT = {
+  wilds: 'Wi', court: 'Co', shrine: 'Sh', altar: 'Al', rangers: 'Ra',
+  scavengers: 'Sc', umbral: 'Um', sky: 'Sk', glimmer: 'Gl', emberkin: 'Ki',
+};
+
+// ---- bonds: how the Hollow's people stand with each other ---------------------
+// Affinity is the keeper's weather with a person; a bond is the weather
+// between two of the Hollow's own, older than the keeper and moved by what
+// the keeper does among them. Values −50…50; a bond of ±20 or more is a
+// friendship (or enmity) with consequences (see main.js): word of an errand
+// done travels along it, a Devoted friend's friends start warmer, and a gift
+// of the kind a friend gives is known for what it is. Unlisted pairs: 0.
+export const BONDS = [
+  { a: 'moss', b: 'sally', v: 35, label: 'Old friends — garden and dunes, forty years of cakes and berries' },
+  { a: 'sera', b: 'lunara', v: -30, label: 'Courtly rivals — two courts, one night, no shared chair' },
+  { a: 'kaelith', b: 'sera', v: -40, label: 'Mutual contempt, professionally maintained on both sides' },
+  { a: 'kaida', b: 'yuki', v: -25, label: 'Frost and fire: each certain the other is weather, and bad weather' },
+  { a: 'faylith', b: 'lunara', v: 30, label: 'Moon-and-glimmer kinship — the fireflies spell her name kindly' },
+  { a: 'mireille', b: 'sylvaris', v: 25, label: 'Huntress and ranger: a respect earned in the wood, bow to bow' },
+  { a: 'bram', b: 'sera', v: 15, label: 'He kept her mother’s lanterns; the Court remembers its keeper' },
+  { a: 'moss', b: 'yuki', v: 20, label: 'Garden and shrine: tea and petals, exchanged for years' },
+  { a: 'lunara', b: 'nerissa', v: 20, label: 'The siren sings to the moon first, and the moon listens' },
+  { a: 'kaida', b: 'lilith', v: 25, label: 'Fire-sisters, whether the Kin admits it in public or not' },
+  { a: 'aurelia', b: 'sally', v: 15, label: 'Letters and cakes, carried both ways by the wind' },
+  { a: 'kaelith', b: 'sally', v: 10, label: 'Merchants’ respect: the dunes and the dark split the night’s trade' },
+  { a: 'faylith', b: 'kaelith', v: -20, label: 'She frees what he bottles; he prices what she frees' },
+  { a: 'aurelia', b: 'faylith', v: 15, label: 'Wind and glimmer: messages above, fireflies below' },
+];
+// What each of them says about it, on a day when the talk runs personal —
+// heard among the warmer lines, once a day, like the rest of society's news.
+export const BOND_LINES = {
+  moss: 'Sally sent a cake again, with opinions baked in. Forty years, keeper, and the dunes still can’t keep her.',
+  sera: 'The moon-court sent another “courtesy”. Lunara’s courtesies have such sharp edges, keeper.',
+  yuki: 'Kaida passed the shrine road yesterday. The frost on my gate melted in one perfect line. She does it to annoy me. It works.',
+  sally: 'Moss’s garden sent berries up again. Don’t tell her I trade half of them. A fox has overheads, keeper.',
+  lunara: 'Faylith’s fireflies spelled something rude about the Umbral Market last night. I pretended not to read it.',
+  sylvaris: 'If Mireille ever walks free of the dark, keeper — the wood would want to know her. So would I.',
+  kaelith: 'The Duchess returned my prices with corrections. In her hand. On my own paper. The contempt is almost art.',
+  aurelia: 'Sally’s cakes travel up; my letters travel down. The wind takes a toll of each: crumbs, and secrets.',
+  faylith: 'Lunara reads my fireflies their rights every full moon. Kinship is mostly teasing, keeper.',
+  kaida: 'The little imp — Lilith. If the night ever gives her back, the Kin will have words. Warm ones. Do not repeat that.',
+};
+
+// ---- the call for aid: what each faction sends, when it answers ---------------
+// A faction that holds the keeper Friendly or better will answer a call in
+// the dark — once, at a price of 8 of its regard, and not again for two
+// nights. Most send arms: temporary fighters who join the keeper's company
+// until dawn, in their faction's colours and element. The Wilds send a
+// healer instead; the Scavengers, who fight with ledgers, send goods.
+// `count` march at Friendly; `allied` march at Allied. A leader who calls
+// the keeper Devoted lends the company strength (see main.js).
+export const AID = {
+  wilds: { kind: 'healer', name: 'Hedgewitch of the Wilds', color: '#7dd87d', elem: 'earth', count: 1, allied: 1, note: 'she mends the keeper, not the dark', arrive: 'The garden sends its witch — green hands, warm work.' },
+  court: { kind: 'fighter', name: 'Ember Knight', color: '#e56bb1', elem: 'light', power: 0.65, cadence: 2.6, count: 1, allied: 2, note: 'a sworn blade of the Court', arrive: 'The Court answers: a knight, brazier-bright.' },
+  shrine: { kind: 'fighter', name: 'Shrine Acolyte', color: '#bcd8f5', elem: 'water', power: 0.55, cadence: 2.7, count: 1, allied: 2, note: 'a bell-sworn acolyte of the frost', arrive: 'The shrine bell rings once, far off — and she comes.' },
+  altar: { kind: 'fighter', name: 'Altar Archer', color: '#c9bff0', elem: 'light', power: 0.6, cadence: 2.4, count: 1, allied: 2, note: 'a moon-ledger archer', arrive: 'The moon sends its archer, silver on the string.' },
+  rangers: { kind: 'fighter', name: 'Woodland Ranger', color: '#8fce62', elem: 'wind', power: 0.6, cadence: 2.2, count: 1, allied: 2, note: 'a ranger of the wood’s own roads', arrive: 'The wood opens, and a ranger steps out of it.' },
+  scavengers: { kind: 'material', name: 'Sally’s Night Caravan', color: '#f0a35e', note: '+6 wood · +4 stone · +1 Spice Cake, left by your fire', arrive: 'Hooves in the dark, a creak of crates — Sally’s caravan finds you.' },
+  umbral: { kind: 'fighter', name: 'Umbral Mercenary', color: '#9a86e0', elem: 'dark', power: 0.7, cadence: 2.6, count: 1, allied: 2, note: 'a mercenary of the Market, clause-free for one night', arrive: 'The Market answers — no contract, no clause. Tonight only.' },
+  sky: { kind: 'fighter', name: 'Sky Lancer', color: '#a8d8f0', elem: 'wind', power: 0.55, cadence: 2.3, count: 1, allied: 2, note: 'a lancer down from the tower', arrive: 'Wings above, then a lancer at your side.' },
+  glimmer: { kind: 'fighter', name: 'Glimmer Sprite', color: '#f2a7d8', elem: 'light', power: 0.35, cadence: 2.0, count: 2, allied: 3, note: 'a swarm of the glade’s small soldiers', arrive: 'The glade answers in a rush of small lights.' },
+  emberkin: { kind: 'fighter', name: 'Drake-Guard', color: '#e2603c', elem: 'fire', power: 0.7, cadence: 2.8, count: 1, allied: 2, note: 'a guard of the Kin, ember-blooded', arrive: 'The Kin answer: scales, claws, and a debt honoured.' },
+};
+export const AID_COST = 8; // standing, paid to the answering faction
+export const AID_COOLDOWN = 2; // nights before the same faction marches again
+
+// ---- trade: Ember Coins, stalls and prices --------------------------------------
+// Barter built the Hollow's friendships; coins build its economy. Ember
+// Coins are earned selling goods to traders (and found, now and then, in a
+// hunter's hoard) and spent at their stalls. Prices are posted; diplomacy
+// adjusts them at the till: Friendly −10%, Allied −20%, Wary +25% — and a
+// Wary trader shows only half the stall. A trader who calls the keeper
+// Close trims a little more; Devoted, a little more again.
+export const INV_NAMES = {
+  wood: 'Wood', stone: 'Stone', berries: 'Berries', mushroom: 'Mirefen Mushroom',
+  moonpetal: 'Moonpetal', roast: 'Roast Berry', cake: 'Spice Cake', tea: 'Spirit Tea',
+  pie: 'Berry Pie', herbalstew: 'Herbal Stew', spiced: 'Spiced Roast', skewer: 'Mushroom Skewer',
+  moontea: 'Moonpetal Tea', draught: 'Umbral Draught', glass: 'Sunshard Glass',
+  fish: 'Emberfish', moonkoi: 'Moonkoi', grilled: 'Grilled Fish',
+  bandage: 'Bandage', antidote: 'Antidote Draught', oil: 'Lantern Oil', kit: 'Repair Kit',
+  bait: 'Beast Bait', candle: 'Ward Candle',
+};
+// A trade row is one of: { gear: '<gear id>', price } — an arm, a suit or a
+// charm, yours for good; or { inv: '<inventory key>', price } — a good,
+// spent and gone like all goods. Kaelith keeps the general stall, in two
+// pages; every other trader keeps a small specialty stock of their own.
+export const KAELITH_PAGES = [
+  [
+    { gear: 'ironwood-blade', price: 40 }, { gear: 'ranger-longbow', price: 38 },
+    { gear: 'gale-dagger', price: 45 }, { gear: 'thunder-maul', price: 55 },
+    { gear: 'frostweave', price: 42 }, { gear: 'dawnplate', price: 65 },
+    { gear: 'emberheart', price: 30 }, { gear: 'hunter-charm', price: 30 },
+    { gear: 'mooncharm', price: 30 },
+  ],
+  [
+    { inv: 'bandage', price: 4 }, { inv: 'antidote', price: 6 },
+    { inv: 'oil', price: 5 }, { inv: 'kit', price: 8 },
+    { inv: 'bait', price: 4 }, { inv: 'candle', price: 5 },
+    { inv: 'roast', price: 4 }, { inv: 'cake', price: 7 }, { inv: 'tea', price: 8 },
+  ],
+];
+export const NPC_STOCKS = {
+  moss: [{ inv: 'antidote', price: 5 }, { inv: 'herbalstew', price: 6 }, { inv: 'bandage', price: 3 }, { inv: 'mushroom', price: 2 }],
+  sera: [{ inv: 'cake', price: 6 }, { inv: 'roast', price: 4 }, { gear: 'emberheart', price: 32 }, { inv: 'tea', price: 8 }],
+  yuki: [{ inv: 'antidote', price: 5 }, { gear: 'frostweave', price: 40 }, { inv: 'tea', price: 7 }, { inv: 'skewer', price: 4 }],
+  sally: [{ inv: 'bait', price: 3 }, { inv: 'cake', price: 6 }, { inv: 'oil', price: 4 }, { gear: 'trail-bow', price: 26 }],
+  lunara: [{ inv: 'moonpetal', price: 6 }, { inv: 'moontea', price: 7 }, { gear: 'mooncharm', price: 30 }, { inv: 'candle', price: 4 }],
+  sylvaris: [{ gear: 'trail-bow', price: 24 }, { gear: 'ranger-longbow', price: 36 }, { inv: 'bait', price: 3 }, { inv: 'berries', price: 2 }],
+  aurelia: [{ inv: 'tea', price: 7 }, { gear: 'windstep', price: 28 }, { gear: 'gale-dagger', price: 44 }, { inv: 'cake', price: 6 }],
+  faylith: [{ inv: 'moonpetal', price: 5 }, { inv: 'candle', price: 4 }, { inv: 'moontea', price: 6 }, { inv: 'berries', price: 1 }],
+  kaida: [{ inv: 'kit', price: 7 }, { inv: 'spiced', price: 6 }, { gear: 'quarry-hammer', price: 30 }, { gear: 'thunder-maul', price: 52 }],
+};
+// What the general stall buys back, and at what rate: a bundle of `n` of the
+// good, for `rate` coins apiece. The keeper's spare arms are bought too, at
+// a price read off the piece itself (see main.js) — never the one in hand.
+export const SELL_GOODS = [
+  { key: 'wood', n: 5, rate: 1 }, { key: 'stone', n: 5, rate: 2 },
+  { key: 'berries', n: 5, rate: 1 }, { key: 'mushroom', n: 2, rate: 2 },
+  { key: 'moonpetal', n: 1, rate: 5 }, { key: 'roast', n: 1, rate: 3 },
+  { key: 'pie', n: 1, rate: 4 }, { key: 'cake', n: 1, rate: 5 },
+  { key: 'tea', n: 1, rate: 5 },
+  { key: 'fish', n: 1, rate: 3 }, { key: 'moonkoi', n: 1, rate: 25 },
+];
+
+// ---- the keeper's second education: five trades --------------------------------
+// Beside the calling, a life-skill track. Each trade is taught by one of the
+// Hollow's own — a mentor — and only once the keeper stands Friend with
+// them (affinity 25+): the teaching scene lives in their talk flow (see
+// main.js). Experience (`xp`, cumulative) is earned by doing the trade's
+// work; the three thresholds are the three ranks, and each rank's perk is
+// wired into the system it names — the garden, the pot, the works, the
+// till, the pond. Several perks shine brightest inside the keeper's claim.
+export const PROFESSIONS = [
+  {
+    id: 'herbalist', name: 'Herbalist', mentor: 'moss', color: '#7dd87d',
+    activity: 'gathering berries, mushrooms and moonpetals',
+    xp: [5, 12, 22],
+    perks: [
+      'Gathering yields +1, one time in three',
+      'Build Garden Plots inside your claim',
+      'Antidotes and herbal stews work stronger',
+    ],
+    teach: [
+      'You’ve a gatherer’s hands, keeper — I’ve watched them. Let me teach you the green trade properly: which cap, which berry, and when the Hollow is feeling generous.',
+      'Herbalist, then. Gather, and the Hollow will teach you the rest — it always does, to those who ask with their hands.',
+    ],
+  },
+  {
+    id: 'cook', name: 'Cook', mentor: 'sally', color: '#f0a35e',
+    activity: 'cooking at the fire',
+    xp: [3, 8, 14],
+    perks: [
+      'Cooked dishes’ blessings last a quarter longer',
+      'One pot in three comes out Fine (×1.5)',
+      'Set a Keeper’s Feast your company eats from',
+    ],
+    teach: [
+      'You burn half of what you cook, keeper. I’ve smelled it from the dunes. Sit — Sally teaches the cook’s trade to friends, and friends only.',
+      'Fire, salt, patience. Mostly patience. Cook, and cook again — the pot promotes those who feed it.',
+    ],
+  },
+  {
+    id: 'engineer', name: 'Engineer', mentor: 'kaida', color: '#e2603c',
+    activity: 'building and mending your works',
+    xp: [3, 8, 14],
+    perks: [
+      'Works you build stand a quarter stronger',
+      'Mending restores twice as much',
+      'Ballistas quicker and harder · totems reach farther',
+    ],
+    teach: [
+      'Your walls stand, keeper — barely. The Kin teach building to those who bleed beside us. Timber, tension, and no wasted stone: that is the engineer’s trade.',
+      'Build, and mend what the night bites. A keeper whose works stand is a keeper the road respects.',
+    ],
+  },
+  {
+    id: 'merchant', name: 'Merchant', mentor: 'kaelith', color: '#9a86e0',
+    activity: 'trading, by coin volume',
+    xp: [6, 16, 30],
+    perks: [
+      'Traders pay you a fifth more for your goods',
+      'Stall prices fall a tenth for you',
+      'Aid costs 3 less standing · a third daily special',
+    ],
+    teach: [
+      'You haggle like a keeper, which is to say badly — but you have the eyes for it. The Market teaches its trade to family, keeper. Consider this tuition, waived.',
+      'Buy low, sell dear, and never let them see the ledger sweat. Trade, and the coins themselves will instruct you.',
+    ],
+  },
+  {
+    id: 'fisher', name: 'Fisher', mentor: 'aurelia', color: '#a8d8f0',
+    activity: 'fishing the pond',
+    xp: [3, 8, 14],
+    perks: [
+      'The pond refuses you less — better odds',
+      'One cast in four lands two',
+      'The Moonkoi is a gift Lunara loves',
+    ],
+    teach: [
+      'You watch the pond the way the wind watches everything — hungrily, and from above. Come down, keeper. I will teach you the fisher’s patience.',
+      'A line, a still hand, and no lies about the size of anything. Cast, and the pond will do the rest of the teaching.',
+    ],
+  },
+];
+
+// ---- feats: what the Hollow remembers -------------------------------------------
+// Deeds the Hollow keeps count of, announced as they are earned and read
+// back on the keeper's panel (C, third page). Event-shaped feats unlock
+// where the deed happens; state-shaped ones are swept every frame (see
+// main.js: unlockFeat / checkFeats).
+export const FEATS = [
+  { id: 'firstdawn', name: 'First Dawn', desc: 'Survive your first night in the Hollow' },
+  { id: 'shardbearer', name: 'Shardbearer', desc: 'Hold an Ember Shard' },
+  { id: 'dragonslayer', name: 'Dragonslayer', desc: 'Fell the Ember Hulk on a blood-moon night' },
+  { id: 'peacemaker', name: 'Peacemaker', desc: 'Win over all three Lost Ones' },
+  { id: 'banisher', name: 'Banisher', desc: 'Banish a Lost One who knelt before you' },
+  { id: 'masterbuilder', name: 'Master Builder', desc: 'Have ten of your works standing at once' },
+  { id: 'gourmet', name: 'Gourmet', desc: 'Cook every recipe at the fire' },
+  { id: 'devoted', name: 'Devoted', desc: 'Be taken for Devoted by one of the Hollow’s people' },
+  { id: 'allied', name: 'Allied', desc: 'Stand Allied with a faction of the Hollow' },
+  { id: 'coinpurse', name: 'Coin Purse', desc: 'Hold 100 Ember Coins at once' },
+  { id: 'horn', name: 'Horn of the Hollow', desc: 'Call a faction to your aid in the dark' },
+  { id: 'bloodmoon', name: 'Blood Moon Survivor', desc: 'See a blood-moon night through to its dawn' },
+  { id: 'mastertrade', name: 'Master of a Trade', desc: 'Reach rank III in any of the five trades' },
+  { id: 'polyglot', name: 'Polyglot of Peoples', desc: 'Meet all ten of the Hollow’s people' },
+  { id: 'relit', name: 'The Hollow Relit', desc: 'Relight the beacon and end the long dark' },
+];
+
+// ---- part 4: the keeper's growth — levels, attributes, attunement, regalia ----
+// LEVELS. Experience comes from the Hollow's work itself: hunters felled
+// (priced by kind), errands done, souls won over, dawns survived, the Hulk
+// (a mountain's worth), and the small change of making — forging, building,
+// cooking, casting a line. The curve: to leave level N costs 40 + (N−1)×30
+// experience, so the road steepens gently and level 20 is a long game's
+// crown, never a requirement. Every level grants one attribute point and
+// +3 health of plain toughness (see keeperMaxHp).
+export const LEVEL_CAP = 20;
+export const xpNext = (level) => 40 + (Math.max(1, level) - 1) * 30;
+export const XP_GAIN = {
+  shade: 6, stalker: 8, wraith: 12, lurker: 10, revenant: 16, stinger: 14, spitter: 14, hulk: 120,
+  quest: 25, conversion: 30, dawn: 12, make: 2,
+};
+// ATTRIBUTES. Four roads of the self, all beginning at 5, fed one point
+// per level from the keeper's panel (C, gear page, keys 5–8). Each point
+// past the base of 5 is worth exactly what its line says — the formulas
+// live in main.js, beside the numbers they move.
+export const ATTR_BASE = 5;
+export const ATTRIBUTES = [
+  { id: 'might', name: 'Might', line: 'weapon damage +2% a point' },
+  { id: 'swift', name: 'Swift', line: 'speed +0.8% · crit +0.4% / pt' },
+  { id: 'vigor', name: 'Vigor', line: 'health +6 a point' },
+  { id: 'spirit', name: 'Spirit', line: 'ember +3% · arts +2% a point' },
+];
+// ATTUNEMENT. The keeper's unique gift: the lantern's fire can be taught
+// to burn in any element the Hollow has shown them. Fire is the birthright;
+// the rest are earned at milestones the game already keeps — and each is
+// announced as it wakes (see main.js: unlockAttune). R turns the attunement
+// forward through what has been unlocked. The Bolt flies in the attuned
+// element; skills burn 15% hotter when the attunement agrees with them; a
+// weapon's blow carries a rider — an eighth of the hit, priced again in
+// the attuned element's opinion of its target.
+export const ATTUNE_ORDER = ['fire', 'water', 'wind', 'earth', 'lightning', 'light', 'dark'];
+export const ATTUNE_UNLOCKS = {
+  fire: 'the lantern’s birthright',
+  water: 'read your first Keeper’s Tablet',
+  wind: 'take up your first Ember Shard',
+  earth: 'a Lost One’s fate decided — won over, or banished',
+  lightning: 'fell the Ember Hulk',
+  light: 'gather all three Ember Shards',
+  dark: 'all three Lost Ones resolved, one way or another',
+};
+// ALLY CULTIVATION. A won-over soul (and Pip) grows beside the keeper: a
+// killing blow of their own, or a quarter-share of whatever the keeper
+// learns while they stand recruited. Borrowed arms (the aid horn's) go
+// home at dawn and do not grow. Each level: their bolts bite 8% deeper
+// and come a breath quicker; Pip's glow widens by 2. At levels 3 and 5 a
+// milestone wakes (see main.js: ALLY_MILESTONES) — announced where they
+// stand. The road costs 30 + (level−1)×20 a step, and ends at 10.
+export const ALLY_LEVEL_CAP = 10;
+export const allyXpNext = (level) => 30 + (Math.max(1, level) - 1) * 20;
+// THE REGALIA'S AWAKENING. One tier state for all three pieces, climbing
+// I → II → III → IV as its conditions are met, in order: the first shard
+// kindles them, the third makes them radiant, and Dawnforged waits on a
+// keeper of level 10 or the Hulk's fall, whichever road opens first.
+// Each waking steps the pieces' numbers up; the Heart, at the higher
+// tiers (III and IV), also grants a skill point as it wakes.
+export const RELIC_TIERS = [
+  { id: 'dormant', name: 'Dormant', armDmg: 13, mantleArmor: 8, mantleResist: 0.15, heartXp: 0.15, heartEmber: 0.10 },
+  { id: 'kindled', name: 'Kindled', armDmg: 17, mantleArmor: 12, mantleResist: 0.22, heartXp: 0.15, heartEmber: 0.15 },
+  { id: 'radiant', name: 'Radiant', armDmg: 21, mantleArmor: 17, mantleResist: 0.30, heartXp: 0.20, heartEmber: 0.20 },
+  { id: 'dawnforged', name: 'Dawnforged', armDmg: 26, mantleArmor: 22, mantleResist: 0.38, heartXp: 0.25, heartEmber: 0.25 },
+];
+export const RELIC_IDS = ['dawnkeeper-arm', 'keeper-mantle', 'heart-of-hollow'];

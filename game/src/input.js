@@ -12,6 +12,7 @@ const GAME_CODES = new Set([
   'KeyG', 'KeyH', 'KeyI', 'KeyJ', 'KeyK', 'KeyL', 'KeyN', 'KeyO',
   'KeyT', 'KeyU', 'KeyV', 'KeyY', 'KeyZ',
   'Digit7', 'Digit8', 'Digit9', 'Digit0',
+  'Tab', // turns the build menu's page, like G turns the forge's
 ]);
 
 export function createInput(canvas) {

@@ -6,11 +6,15 @@ import {
   HUNGER_DRAIN, STARVE_DPS, SHADE_TOUCH_DAMAGE, SHELTER_HEAL, WARMTH_HEAL,
   EMBER_MAX, BOLT_COST, QUIVER_BOLT_COST, SURGE_COST, SURGE_CD, FIRE_REGEN, BIOME_NAMES, LOST_ONES,
   FACTIONS, NPC_SOCIAL, AFFINITY_IDS, affTierName, standingName,
-  TERRITORY_R, STRUCT_HP, SPIKE_CHARGES, SPIKE_DAMAGE,
+  TERRITORY_R, TOWER_TERRITORY_R, STRUCT_HP, SPIKE_CHARGES, SPIKE_DAMAGE, DITCH_CHARGES, DITCH_DAMAGE,
+  RECIPES, CRAFTS, armorReduction,
   ELEMENT_NAMES, ELEMENT_COLORS, elementMul, HOSTILE_ELEMENTS, LOST_ELEMENTS,
   WEAPON_TYPE_NAMES, CLASS_BY_ID, WEAPON_CLASS,
   GEAR, GEAR_ORDER, WEAPON_STYLE, FORGE_PAGES, SKILLS, TREE_NODES,
   RACES, NPC_RACE, LOST_RACE, NPC_TRAITS, TRAIT_BY_ID, PICKABLE_TRAITS, TRAIT_KEYS, keeperMaxHp,
+  FACTION_RELATIONS, BONDS, BOND_LINES, AID, AID_COST, AID_COOLDOWN,
+  INV_NAMES, KAELITH_PAGES, NPC_STOCKS, SELL_GOODS, GARDEN_GROW, PROFESSIONS, FEATS,
+  LEVEL_CAP, xpNext, XP_GAIN, ATTRIBUTES, ATTUNE_ORDER, ALLY_LEVEL_CAP, allyXpNext, RELIC_TIERS, RELIC_IDS,
 } from './config.js';
 import { RNG } from './random.js';
 import { createInput } from './input.js';
@@ -80,6 +84,10 @@ const SFX = {
   rain() { this.noise(0.5, { gain: 0.035, freq: 1800 }); }, // a breath of patter as the rain sets in
   siren() { [587, 740, 880, 740].forEach((f, i) => this.tone(f, 0.34, { gain: 0.045, delay: i * 0.16 })); },
   boom() { this.noise(0.3, { gain: 0.18, freq: 520 }); this.tone(92, 0.3, { gain: 0.18, slide: -42 }); },
+  bell() { // the alarm bell: a struck rim and its bright partial, twice over
+    this.tone(1318, 0.55, { gain: 0.11 }); this.tone(1975, 0.3, { gain: 0.045 });
+    this.tone(1318, 0.7, { gain: 0.09, delay: 0.24 }); this.tone(2637, 0.22, { gain: 0.03, delay: 0.24 });
+  },
 };
 
 // ---------------- state ----------------
@@ -89,6 +97,20 @@ const input = createInput(canvas);
 const params = new URLSearchParams(location.search);
 const seedParam = params.get('seed');
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+// The web's keys: a pair of names, sorted, joined — so 'sera|lunara' is the
+// only spelling of that account, whoever asks about it first.
+const pairKey = (a, b) => (a < b ? a + '|' + b : b + '|' + a);
+const seedBonds = () => {
+  const out = {};
+  for (const bd of BONDS) out[pairKey(bd.a, bd.b)] = bd.v;
+  return out;
+};
+const seedRel = () => {
+  const out = {};
+  for (const r of FACTION_RELATIONS) out[pairKey(r.a, r.b)] = r.level;
+  return out;
+};
 
 function newRun(seed) {
   const world = generateWorld(seed);
@@ -103,7 +125,13 @@ function newRun(seed) {
       hp: 100, hunger: 100, invuln: 0, actCd: 0,
       atkT: 0, swingT: 0, swingAng: 0, swingElem: 'light', // the weapon in hand, mid-blow
     },
-    inv: { wood: 0, stone: 0, berries: 0, roast: 0, moonpetal: 0, tea: 0, cake: 0, glass: 0, draught: 0 },
+    inv: {
+      wood: 0, stone: 0, berries: 0, roast: 0, moonpetal: 0, tea: 0, cake: 0, glass: 0, draught: 0,
+      mushroom: 0, // the fen's glow-caps, gathered by hand — half the new cooking starts here
+      skewer: 0, pie: 0, herbalstew: 0, spiced: 0, moontea: 0, fish: 0, grilled: 0, moonkoi: 0, // the cook-fire's dishes, and the pond's
+      bandage: 0, antidote: 0, oil: 0, kit: 0, bait: 0, candle: 0, // the keeper's kit (forge, page III)
+      coins: 0, // Ember Coins — the Hollow's light currency, earned at stalls, spent at stalls
+    },
     shards: 0,
     charm: false, brooch: false, frostbell: false,
     moonveil: false, quiver: false, feather: false, // the new peoples' gifts, worn the same way
@@ -112,9 +140,9 @@ function newRun(seed) {
     teaT: 0, dawnFlash: 0, // Spirit Tea swiftness, and the Sunshard Glass's afterglow
     dialogue: null, nearNpc: null,
     npc: {
-      metMoss: false, questMoss: 'none', // none | active | done
+      metMoss: false, questMoss: 'none', mossTalk: 0, // none | active | done
       metSera: false, questSera: 'none', seraTalk: 0,
-      metBram: false,
+      metBram: false, bramTalk: 0,
       metYuki: false, questYuki: 'none', yukiTalk: 0,
       metSally: false, sallyTraded: false, sallyTalk: 0,
       metLunara: false, questLunara: 'none', lunaraTalk: 0,
@@ -132,7 +160,7 @@ function newRun(seed) {
     // the turning world: weather, the land underfoot, and the lantern's arts
     weather: 'clear', weatherT: 75, fireMul: 1,
     biome: 'emberwood', biomeSeen: { emberwood: true }, toast: null,
-    ember: 50, surgeCd: 0, surgeUnlocked: false, tabletsRead: [false, false, false, false, false, false],
+    ember: 50, surgeCd: 0, surgeUnlocked: false, tabletsRead: [false, false, false, false, false, false, false, false],
     bolts: [], surge: null, spellCd: 0,
     critters: [], pip: null,
     // the Hollow's society: how each person feels about the keeper, and how
@@ -144,13 +172,45 @@ function newRun(seed) {
     socialDay: {}, // npcId → the last day their warmer lines were heard
     devoted: {}, // npcId → true once the Devoted reward is claimed (its buff rides on this)
     kaelithDealt: false, // his first bargain is a diplomatic event, not just a trade
+    // the web beneath the society: how the Hollow's people stand with each
+    // other (bonds, keyed 'a|b' with the pair sorted) and how its factions do
+    // (rel, likewise) — seeded from config, drifted by the keeper's deeds
+    bonds: seedBonds(), rel: seedRel(),
+    aidCd: {}, // factionId → the day it last answered a call for aid
+    aidOpen: false, aidRows: [], // the horn's menu (I), rebuilt while it stands open
+    trade: null, // the open stall: { npc, page, rows } — rows rebuilt while it stands open
+    // the keeper's second education: five trades learned from the Hollow's
+    // own masters, the feats the Hollow remembers, and the pond's patience
+    profs: { herbalist: 0, cook: 0, engineer: 0, merchant: 0, fisher: 0 }, // practice, by trade — ranks come off config's thresholds
+    profTaught: {}, // trade id → true once its master has taught it
+    cooked: {}, fine: {}, // every dish ever cooked (the Gourmet's ledger), and the Fine ones still in the pack
+    feats: {}, eventSeen: {}, reactDay: {}, // feats struck · one-time remarks spent · the day of each person's last topical word
+    hulkFelled: false, aidCalled: false, bramLoreDay: 0,
+    fishing: null, fishSpot: null, nearGarden: null, feastT: 0, tideT: 0,
     // the keeper's condition, the night's new hunters, and the Lost Ones
-    statuses: { gloom: 0, songbound: 0, nightsight: 0, stung: 0 }, // timed ill-effects (and one blessing), in seconds
+    statuses: { gloom: 0, songbound: 0, nightsight: 0, stung: 0, dry: 0 }, // timed ill-effects (and two blessings), in seconds
+    // the newer works' weather: the bandage's slow mending, the oil's long
+    // burn, the dishes' blessings, the bell's brief courage — and the small
+    // furniture of bait and candles, placed in the world and spent by it
+    bandageT: 0, oilT: 0, firedT: 0, moonteaT: 0, stewWarmT: 0, bellBuffT: 0,
+    infirmaryOn: false, repairCredit: false, // the workshop's every-second-patch, remembered
+    bait: null, candles: [], nearShroom: null,
+    buildPage: 0, cook: false, // the build menu's second page, and the cook-fire's open pot
     chillBuild: 0, chilledT: 0, warmthOn: false, statusList: [],
     panel: false, panelPage: 0, // the character status panel (C) — the world waits behind it
     // the keeper's calling, and everything it carries: a class chosen at the
     // title's far side, the arms and armour they own and wear, how surely
     // each kind of weapon sits in their hands, and what the Tree has taught
+    // the keeper's own growth (part 4): who they are, how far the road has
+    // carried them, the four attributes their levels feed, the element
+    // their lantern currently burns in (and those it has learned), and
+    // the regalia's shared awakening. Pip keeps his own small ledger.
+    gender: null, // 'f' or 'm' — chosen before the calling, worn by the painter
+    level: 1, xp: 0, attrPts: 0,
+    attrs: { might: 5, swift: 5, vigor: 5, spirit: 5 },
+    attune: 'fire', attuned: ['fire'], attuneCd: 0,
+    relicTier: 0, // an index into RELIC_TIERS: 0 Dormant … 3 Dawnforged
+    pipLevel: 1, pipXp: 0, pipMoteT: 5,
     cls: null, secondSig: [], classEvent: null, pendingChoice: null,
     traits: [], // the keeper's chosen nature: two traits, taken beside the calling
     prof: { blade: 0, spear: 0, bow: 0, staff: 0, dagger: 0, hammer: 0 },
@@ -224,11 +284,19 @@ function burst(s, x, y, color, n = 7, speed = 60) {
 }
 
 // One road for everything that hurts the keeper: invulnerability frames, the
-// red at the edge of sight, and a shove away from whatever did it.
-function hurtPlayer(s, dmg, fromX, fromY) {
+// red at the edge of sight, and a shove away from whatever did it. `pierce`
+// is the share of the armour's turning-aside the blow ignores outright —
+// venom and spat gloom slip half of it; the Hulk's slam, a quarter.
+// `elemSrc` marks the blow as an elemental one (spat gloom, the slam's
+// fire, a revenant's chill touch, a shadow bolt, an ember bomb): against
+// those, the Keeper's Mantle — when it is the armour worn — turns aside a
+// further share of its own, by its awakening tier.
+function hurtPlayer(s, dmg, fromX, fromY, pierce = 0, elemSrc = false) {
   const p = s.player;
   if (p.invuln > 0 || s.mode !== 'play') return false;
-  p.hp -= dmg * damageTakenMul(s); // the class, the armour and the Stone Skin all take their share first
+  let taken = dmg * damageTakenMul(s, pierce); // the class, the armour and the Stone Skin all take their share first
+  if (elemSrc && s.gear && s.gear.armour === 'keeper-mantle') taken *= 1 - RELIC_TIERS[s.relicTier || 0].mantleResist;
+  p.hp -= taken;
   p.invuln = 0.6;
   s.hurtFlash = 1;
   const ka = Math.atan2(p.y - fromY, p.x - fromX);
@@ -250,13 +318,24 @@ function buildStatusList(s) {
   if (p.hunger >= 80) out.push({ id: 'wellfed', name: 'Well-Fed', color: '#a8d86a', remain: 'hunger ≥ 80', desc: 'A full belly: movement +10%' });
   if (s.chilledT > 0) out.push({ id: 'chilled', name: 'Chilled', color: '#9fc6e8', remain: `${Math.ceil(s.chilledT)}s`, desc: 'Frostmere has you: movement −15%' });
   else if (s.chillBuild > 0.15) out.push({ id: 'chilling', name: 'Chilling', color: '#9fc6e8', remain: `${Math.round(s.chillBuild * 100)}%`, desc: 'The frost is taking hold — find a fire' });
-  if (s.weather === 'rain' && !s.inShelter) out.push({ id: 'drenched', name: 'Drenched', color: '#7fb2e0', remain: 'while it rains', desc: 'Rain on the keeper: Emberlight refills at half rate' });
+  if (s.weather === 'rain' && !s.inShelter && s.statuses.dry <= 0) out.push({ id: 'drenched', name: 'Drenched', color: '#7fb2e0', remain: 'while it rains', desc: 'Rain on the keeper: Emberlight refills at half rate' });
+  if (s.statuses.dry > 0) out.push({ id: 'dry', name: 'Waterproofed', color: '#7fb2e0', remain: `${Math.ceil(s.statuses.dry)}s`, desc: 'The antidote’s wax on your skin: the rain cannot soak you' });
   if (s.statuses.gloom > 0) out.push({ id: 'gloom', name: 'Gloom-Touched', color: '#8a7fd6', remain: `${Math.ceil(s.statuses.gloom)}s`, desc: 'A wraith’s touch: hunger drains twice as fast' });
   if (s.statuses.songbound > 0) out.push({ id: 'song', name: 'Song-Bound', color: '#7fd6c9', remain: `${s.statuses.songbound.toFixed(1)}s`, desc: 'The siren’s song: movement −55%' });
   if (s.statuses.stung > 0) out.push({ id: 'stung', name: 'Stung', color: '#d8c95c', remain: `${Math.ceil(s.statuses.stung)}s`, desc: 'A stinger’s venom: movement −30%' });
   if (s.statuses.nightsight > 0) out.push({ id: 'nightsight', name: 'Night Sight', color: '#b9aef0', remain: `${Math.ceil(s.statuses.nightsight)}s`, desc: 'Kaelith’s draught: the dark lifts to a violet dusk' });
   if (s.galeT > 0) out.push({ id: 'gale', name: 'Gale Step', color: '#9ad8a8', remain: `${Math.ceil(s.galeT)}s`, desc: 'The wind carries you: movement +30%' });
   if (s.stoneT > 0) out.push({ id: 'stone', name: 'Stone Skin', color: '#c8a468', remain: `${Math.ceil(s.stoneT)}s`, desc: 'Skin of the mountain: harm taken falls by half' });
+  // the cook-fire's and the kit's blessings, worn the same open way
+  if (s.firedT > 0) out.push({ id: 'fired', name: 'Fired Up', color: '#f0782e', remain: `${Math.ceil(s.firedT)}s`, desc: 'A spiced roast in the blood: weapon damage +12%' });
+  if (s.moonteaT > 0) out.push({ id: 'moontea', name: 'Moonpetal Tea', color: '#c9bff0', remain: `${Math.ceil(s.moonteaT)}s`, desc: 'The altar’s tea, still warm: Emberlight refills half again as fast' });
+  if (s.tideT > 0) out.push({ id: 'tide', name: 'Tide-Blessed', color: '#5fa8d8', remain: `${Math.ceil(s.tideT)}s`, desc: 'Grilled emberfish: while the pond’s taste lasts, the fires give half again as much Emberlight' });
+  if (s.feastT > 0) out.push({ id: 'feast', name: 'Keeper’s Feast', color: '#f0a35e', remain: 'at the table', desc: 'Fed at your own table: strikes land harder, a slow mending, and the fires give more' });
+  if (s.stewWarmT > 0) out.push({ id: 'stewwarm', name: 'Herbal Warmth', color: '#8fce62', remain: `${Math.ceil(s.stewWarmT)}s`, desc: 'A fen stew’s warmth, working slowly: health returns' });
+  if (s.bandageT > 0) out.push({ id: 'bandage', name: 'Bandaged', color: '#e8e2d2', remain: `${Math.ceil(s.bandageT)}s`, desc: 'Bound and mending: +5 health/s while no hunter is near' });
+  if (s.oilT > 0) out.push({ id: 'oil', name: 'Lantern Oil', color: '#ffd98a', remain: `${Math.ceil(s.oilT)}s`, desc: 'Good oil in the lamp: the lantern reaches a quarter farther' });
+  if (s.bellBuffT > 0) out.push({ id: 'bell', name: 'Alarm Rung', color: '#ffe98a', remain: `${Math.ceil(s.bellBuffT)}s`, desc: 'The bell has spoken: companions strike faster and harder, and Pip burns brighter' });
+  if (s.infirmaryOn) out.push({ id: 'infirmary', name: 'Infirmary Care', color: '#7fd6a8', remain: 'at the infirmary', desc: 'Quiet hands and clean linen: +2 health/s while no hunter is near' });
   return out;
 }
 
@@ -301,7 +380,8 @@ const hasTrait = (s, id) => (s.traits || []).includes(id);
 // light borrows the night's own silver.
 const lanternR = (s) => LIGHT.lantern * (s.charm ? 1.25 : 1) * (s.moonveil && isNight(s) ? (s.devoted.lunara ? 1.25 : 1.15) : 1) * (s.tree && s.tree.lightkeeper ? 1.12 : 1)
   * (s.glimmer ? 1.1 : 1) * (s.devoted.faylith ? 1.1 : 1)
-  * (hasTrait(s, 'moonkissed') && isNight(s) ? 1.1 : 1);
+  * (hasTrait(s, 'moonkissed') && isNight(s) ? 1.1 : 1)
+  * (s.oilT > 0 ? 1.25 : 1); // good oil, while it lasts: a quarter farther, until the dawn
 
 // ---------------- the keeper's craft: class, arms & the Tree -------------------
 // A keeper is a calling before they are a pair of hands. The class sets the
@@ -313,18 +393,24 @@ const lanternR = (s) => LIGHT.lantern * (s.charm ? 1.25 : 1) * (s.moonveil && is
 const clsOf = (s) => (s.cls && CLASS_BY_ID[s.cls]) || null;
 // One sum for the body's size — class frame, the Tree's Sturdy Frame, and
 // Fragile Grace's trade — shared with render.js so the bars never disagree.
-const maxHpOf = (s) => keeperMaxHp(s.cls, !!(s.tree && s.tree.sturdy), s.traits);
+// Part 4 adds the keeper's growth to the same sum: levels and Vigor (see
+// keeperMaxHp in config.js for the exact rates).
+const maxHpOf = (s) => keeperMaxHp(s.cls, !!(s.tree && s.tree.sturdy), s.traits, s.level || 1, s.attrs ? s.attrs.vigor : 5);
 const isSignature = (s, type) => !!((clsOf(s) && clsOf(s).sig === type) || (s.secondSig || []).includes(type));
 const penaltyMul = (s, type) => (isSignature(s, type) ? 1 : 1 - 0.45 * (1 - clamp(s.prof[type] || 0, 0, 100) / 100));
-const critChOf = (s) => (clsOf(s) ? clsOf(s).crit : 0.05) + (s.tree && s.tree.keeneye ? 0.10 : 0) + (hasTrait(s, 'deadeye') ? 0.08 : 0); // a Deadeye's wrist keeps its own extra chance
+const critChOf = (s) => (clsOf(s) ? clsOf(s).crit : 0.05) + (s.tree && s.tree.keeneye ? 0.10 : 0) + (hasTrait(s, 'deadeye') ? 0.08 : 0)
+  + Math.max(0, ((s.attrs && s.attrs.swift) || 5) - 5) * 0.004; // Swift: a keener wrist, four tenths of a chance a point
 const hostileElem = (sh) => HOSTILE_ELEMENTS[sh.kind] || 'dark';
 // One road for harm landing on the keeper, worn over the class: their own
 // toughness, the armour's share turned aside, Stone Skin's patience, and
-// the Tree's Iron Skin — multiplied, never stacked into immunity.
-function damageTakenMul(s) {
+// the Tree's Iron Skin — multiplied, never stacked into immunity. The
+// armour's share is read off its Armor value (armorReduction in config.js),
+// and a piercing blow (pierce 0–1) ignores that share of the turning-aside:
+// damageTakenMul(s, 0.5) halves what the armour would have stopped.
+function damageTakenMul(s, pierce = 0) {
   let m = clsOf(s) ? clsOf(s).def : 1;
   const arm = s.gear && s.gear.armour && GEAR[s.gear.armour];
-  if (arm) m *= 1 - (arm.def || 0);
+  if (arm) m *= 1 - armorReduction(arm.armor) * (1 - pierce);
   if (s.stoneT > 0) m *= 0.45;
   if (s.tree && s.tree.ironskin) m *= 0.9;
   if (hasTrait(s, 'thickskin')) m *= 0.92; // Thick Skin: a hide that argues with everything
@@ -337,6 +423,197 @@ const structHpMul = (s) => (s.gear && s.gear.charm === 'wardstone' ? 1.3 : 1) * 
 function awardPoint(s, why) {
   s.skillPts++;
   addFloater(s, s.player.x, s.player.y - 62, `+1 Skill Point — ${why} (K)`, '#ffe98a');
+  // an errand done is a lesson learned: quest completions teach the keeper
+  // (the dawns, conversions and the Hulk pay their experience at their own
+  // sites, beside the deeds themselves)
+  if (why === 'an errand done') gainXP(s, XP_GAIN.quest);
+}
+
+// ---------------- the keeper's growth: levels & attributes (part 4) -----------
+// Experience arrives through one door, so the Heart of the Hollow's regard
+// (+15% and more, by its awakening) is counted once, in one place. A level
+// brings an attribute point to spend on the panel's gear page (keys 5–8)
+// and a small mending — the road's own toughness is already in maxHpOf.
+function gainXP(s, amt) {
+  if (!amt || amt <= 0) return;
+  let gain = amt;
+  if (s.gear && s.gear.charm === 'heart-of-hollow') gain *= 1 + RELIC_TIERS[s.relicTier || 0].heartXp; // the Heart leans toward every lesson
+  gain = Math.max(1, Math.round(gain));
+  // the company learns by standing close: a quarter-share to every
+  // won-over soul, and to Pip, for as long as they are recruited
+  shareAllyXp(s, Math.floor(gain * 0.25));
+  if ((s.level || 1) >= LEVEL_CAP) return;
+  s.xp = (s.xp || 0) + gain;
+  while (s.level < LEVEL_CAP && s.xp >= xpNext(s.level)) {
+    s.xp -= xpNext(s.level);
+    s.level++;
+    s.attrPts = (s.attrPts || 0) + 1;
+    const p = s.player;
+    p.hp = Math.min(maxHpOf(s), p.hp + 3); // a small mending rides the moment itself
+    announce(s, `Level ${s.level} — the Hollow knows your step a little better`);
+    addFloater(s, p.x, p.y - 66, `LEVEL ${s.level} — an attribute point waits (C, then T: keys 5–8)`, '#ffe98a');
+    burst(s, p.x, p.y - 12, '#ffe98a', 18, 75);
+    SFX.shard();
+    checkAwaken(s); // the tenth level is one of Dawnforged's two roads
+  }
+}
+
+// Spending a point: one keypress on the panel, one attribute fed. Vigor's
+// gift is felt at once (the ceiling rises; the body keeps its share).
+function spendAttr(s, id) {
+  if (!s.panel || (s.attrPts || 0) <= 0 || !s.attrs || !(id in s.attrs)) return;
+  const share = s.player.hp / Math.max(1, maxHpOf(s));
+  s.attrs[id]++;
+  s.attrPts--;
+  if (id === 'vigor') s.player.hp = Math.max(1, Math.round(maxHpOf(s) * share));
+  const A = ATTRIBUTES.find((a) => a.id === id);
+  addFloater(s, s.player.x, s.player.y - 58, `${A ? A.name : id} ${s.attrs[id]} — ${A ? A.line : ''}`, '#ffe98a');
+  SFX.blip();
+}
+
+// ---------------- ally cultivation (part 4) -----------------------------------
+// A won-over soul grows by her own hand (a killing blow, priced like the
+// keeper's) and by the keeper's company (the quarter-share above). Pip
+// grows the same way, on his own small ledger. Borrowed arms never grow:
+// the horn's fighters go home at dawn, as they came.
+const ALLY_MILESTONES = {
+  mireille: {
+    3: 'Mireille’s bolts have learned to twin — now and then, two fly where one did',
+    5: 'Mireille’s crits bite half again as deep — the Blood Hunter, ripened',
+  },
+  nerissa: {
+    3: 'Nerissa’s song reaches farther — the dark slows in a wider ring',
+    5: 'Nerissa’s nearness lifts the gloom and the frost from your skin',
+  },
+  lilith: {
+    3: 'Lilith’s fire splashes — what she hits, she shares with its neighbour',
+    5: 'Lilith’s fire lingers — what she burns, keeps burning',
+  },
+  pip: {
+    3: 'Pip has learned the drifting motes — now and then, he brings one home',
+    5: 'Pip’s glow feeds the lantern — stand close, and the ember refills',
+  },
+};
+
+function gainAllyXp(s, a, amt) {
+  if (!a || a.aid || !amt || amt <= 0) return;
+  a.level = a.level || 1;
+  if (a.level >= ALLY_LEVEL_CAP) return;
+  a.xp = (a.xp || 0) + amt;
+  while (a.level < ALLY_LEVEL_CAP && a.xp >= allyXpNext(a.level)) {
+    a.xp -= allyXpNext(a.level);
+    a.level++;
+    addFloater(s, a.x, a.y - 58, `${a.def ? a.def.name : 'Your companion'} — level ${a.level}`, '#ffd98a');
+    burst(s, a.x, a.y - 8, '#ffd98a', 10, 55);
+    const mile = ALLY_MILESTONES[a.id] && ALLY_MILESTONES[a.id][a.level];
+    if (mile) announce(s, mile);
+    SFX.shard();
+  }
+}
+
+function gainPipXp(s, amt) {
+  if (!s.pip || !amt || amt <= 0) return;
+  s.pipLevel = s.pipLevel || 1;
+  if (s.pipLevel >= ALLY_LEVEL_CAP) return;
+  s.pipXp = (s.pipXp || 0) + amt;
+  while (s.pipLevel < ALLY_LEVEL_CAP && s.pipXp >= allyXpNext(s.pipLevel)) {
+    s.pipXp -= allyXpNext(s.pipLevel);
+    s.pipLevel++;
+    addFloater(s, s.pip.x, s.pip.y - 30, `Pip — level ${s.pipLevel}`, '#cfe8a8');
+    burst(s, s.pip.x, s.pip.y, '#cfe8a8', 8, 45);
+    const mile = ALLY_MILESTONES.pip[s.pipLevel];
+    if (mile) announce(s, mile);
+    SFX.shard();
+  }
+}
+
+// The quarter-share, dealt out: every recruited companion, never the
+// horn's borrowed arms (they are filtered by their aid flag inside).
+function shareAllyXp(s, amt) {
+  if (!amt || amt <= 0) return;
+  for (const a of s.allies || []) gainAllyXp(s, a, amt);
+  if (s.pip) gainPipXp(s, amt);
+}
+
+// ---------------- attunement (part 4) ------------------------------------------
+// The lantern learns new tempers at the Hollow's milestones. Each waking
+// is announced where the keeper stands, and read back on the status page.
+function unlockAttune(s, elem) {
+  s.attuned = s.attuned || ['fire'];
+  if (s.attuned.includes(elem)) return;
+  s.attuned.push(elem);
+  const p = s.player;
+  announce(s, `Attunement learned — ${ELEMENT_NAMES[elem]} (R turns the lantern’s temper)`);
+  addFloater(s, p.x, p.y - 70, `${ELEMENT_NAMES[elem]} attunement wakes`, ELEMENT_COLORS[elem] || '#ffe9a8');
+  burst(s, p.x, p.y - 10, ELEMENT_COLORS[elem] || '#ffe9a8', 16, 70);
+  SFX.shard();
+}
+
+// R in the field: turn the lantern's temper forward through what it has
+// learned. A breath of cooldown keeps the turning deliberate.
+function cycleAttune(s) {
+  const list = ATTUNE_ORDER.filter((e) => (s.attuned || ['fire']).includes(e));
+  if (list.length < 2 || (s.attuneCd || 0) > 0) return;
+  const next = list[(list.indexOf(s.attune) + 1) % list.length];
+  s.attune = next;
+  s.attuneCd = 0.35;
+  syncRelics(s); // the Arm burns in whatever temper the heart is in
+  const p = s.player;
+  addFloater(s, p.x, p.y - 56, `${ELEMENT_NAMES[next]} attunement`, ELEMENT_COLORS[next] || '#ffe9a8');
+  burst(s, p.x, p.y - 8, ELEMENT_COLORS[next] || '#ffe9a8', 7, 45);
+  SFX.bolt();
+}
+
+// ---------------- the regalia & its awakening (part 4) --------------------------
+// GEAR is shared, static data — but the regalia is the keeper's own, and
+// its numbers are a function of the run: the Arm's shape follows the
+// calling, its element follows the attunement, and all three pieces step
+// up as the shared tier wakes. syncRelics rewrites the three entries from
+// run state; it is called wherever any of those inputs change (choosing a
+// calling, Bram's door, an attunement turn, an awakening), so every reader
+// — the forge of formulas in this file, the panel and painters in
+// render.js — sees the same pieces.
+function syncRelics(s) {
+  const tier = RELIC_TIERS[s.relicTier || 0];
+  const arm = GEAR['dawnkeeper-arm'], mantle = GEAR['keeper-mantle'], heart = GEAR['heart-of-hollow'];
+  if (!arm || !mantle || !heart) return;
+  arm.type = clsOf(s) ? clsOf(s).sig : 'blade'; // the Arm is always the calling's own signature shape
+  arm.elem = s.attune || 'fire';
+  arm.dmg = tier.armDmg;
+  arm.name = `Dawnkeeper’s Arm · ${tier.name}`;
+  mantle.armor = tier.mantleArmor;
+  mantle.name = `Keeper’s Mantle · ${tier.name}`;
+  heart.name = `Heart of the Hollow · ${tier.name}`;
+}
+
+// The tiers climb in order, each on its own condition; a waking is a small
+// ceremony, and at the higher tiers the Heart pays a skill point into the
+// keeper's hand as it wakes.
+function relicTierWanted(s) {
+  let t = 0;
+  if ((s.shards || 0) >= 1) t = 1; // II Kindled: the first shard
+  if ((s.shards || 0) >= 3) t = 2; // III Radiant: the third shard
+  if (t >= 2 && ((s.level || 1) >= 10 || s.hulkFelled)) t = 3; // IV Dawnforged: the tenth level, or the mountain's fall — whichever road opens first
+  return t;
+}
+
+function checkAwaken(s) {
+  const want = relicTierWanted(s);
+  while ((s.relicTier || 0) < want) {
+    s.relicTier++;
+    const tier = RELIC_TIERS[s.relicTier];
+    syncRelics(s);
+    const p = s.player;
+    announce(s, `The regalia wakes — ${tier.name}`);
+    addFloater(s, p.x, p.y - 74, `REGALIA · ${tier.name.toUpperCase()}`, '#ffe98a');
+    burst(s, p.x, p.y - 10, '#ffe98a', 22, 85);
+    burst(s, p.x, p.y - 10, ELEMENT_COLORS[s.attune || 'fire'] || '#ffd98a', 12, 60);
+    if (s.relicTier >= 2) { // the Heart, at its higher tiers, pays in Tree-light
+      s.skillPts++;
+      addFloater(s, p.x, p.y - 88, '+1 Skill Point — the Heart of the Hollow wakes generous (K)', '#ffe98a');
+    }
+    SFX.surge();
+  }
 }
 
 // The Hollow leaves its best arms lying where their owners fell.
@@ -375,9 +652,15 @@ function chooseClass(s, id) {
   if (!c) return;
   s.cls = id;
   s.gear.owned[c.starter] = true;
-  s.gear.weapon = c.starter;
   s.gear.owned['keeper-cloak'] = true;
   s.gear.armour = 'keeper-cloak';
+  // the regalia wakes with the keeper: all three pieces are theirs from
+  // the first step, and the Dawnkeeper's Arm — shaped to the calling the
+  // moment it is chosen — is what the hand closes on. The path's own
+  // starter stays in the pack, a forge-and-fallback arm like any other.
+  for (const rid of RELIC_IDS) s.gear.owned[rid] = true;
+  s.gear.weapon = 'dawnkeeper-arm';
+  syncRelics(s);
   s.player.hp = maxHpOf(s);
 }
 
@@ -426,17 +709,33 @@ const TABLET_LINES = [
     'Dark elves trade in what the dark is worth; the winged folk carry letters and gossip between the towers; the deep-sea folk sing the pond’s old songs; demons, small and great, warm their hands at whatever fire is left; the fairies keep a glade that keeps its own light; one dragonborn keeps the ember road and counts her hoard; and the demi-humans, fox-eared and otherwise, simply get on with living.',
     'A hundred years of darkness, and not one of them has left. Whatever else the Hollow is, keeper — it is home, to all of them. Make it bright enough to deserve them.',
   ],
+  [
+    'The Guilds of the Hollow: herbalists who kept the fen gardens, cooks who kept the road-houses, engineers who kept the walls standing, merchants who kept the coins honest, and fishers who kept the pond’s old songs.',
+    'Every keeper held two callings: the lantern, and a trade. For the lantern dies in untrained hands — but a trade cannot burn, and so it waited, in its masters, for hands to come back to it.',
+    'Learn from the Hollow’s own, keeper. The guilds are gone. The masters are not.',
+  ],
+  [
+    'There was no War of the Queue, whatever the old songs call it. There was a queue — for one flame, in one winter, and every faction of the Hollow standing in it, each certain the others had been served first.',
+    'The Court blamed the Market’s scales. The Market blamed the Altar’s patience. The Altar blamed the Court’s pride. Nobody blamed the dark, which was the only one eating.',
+    'The queue never truly ended, keeper. It only learned manners. Let everyone hold the lantern a while, and it may yet.',
+  ],
 ];
 const SERA_ROTATE = [
   'The Shades were courtiers once. Rude ones.',
   'Bram still mopes by the beacon, I suppose. Some never learn to leave a stage.',
   '…Your light is steadier than his was. Do not make me regret noticing.',
+  'Kaida of the Kin keeps sending the court warm rocks “as tribute”. Dragonborn humour. I keep them — they are excellent in winter.',
+  'On red-moon nights my courtiers sharpen themselves on the dark. Even ghosts observe the season, keeper. So should you.',
+  'The keepers of old held trades as well as lanterns — guilds, keeper, with masters and ranks. The Hollow remembers how. Ask its people.',
 ];
 const YUKI_ROTATE = [
   'The Duchess still writes to the shrine. Her letters are all complaints, and all kind.',
   'Frostmere is not cruel, keeper. It is only slow to forgive.',
   'When the frost rings true, even the Shades keep their distance. Ring it kindly.',
   'Bram’s candle leans toward the beacon, whatever the wind. Even wax remembers duty.',
+  'Lunara’s petals reach the shrine on the night wind sometimes. The frost keeps them. It keeps everything, in the end.',
+  'The red moon frightens the novices. Kaida of the Kin writes that it only warms her. The shrine believes her, and rings the bell anyway.',
+  'Rain on the frost is the shrine’s one argument, keeper. We let it win, and ring the bell softer.',
 ];
 const SALLY_ROTATE = [
   'Old Bram? Sold him a lantern in ’62. He still owes me.',
@@ -444,40 +743,75 @@ const SALLY_ROTATE = [
   'Bottled dawn, cakes that bite back sweet — Sally provides, Sally provides.',
   'Fox ears, keeper. Demi-human — and proud of the tail, too.',
   'Empty pockets, full heart? Come back with stones, keeper.',
+  'That stall-keeper Kaelith tried to undercut my cakes once. Once. The Market has rules, keeper, and I am several of them.',
+  'Moss says cooking is just herbalism that admits it. Moss is right, and I’ll deny saying so.',
+  'Blood moon over the dunes, keeper — everything casts two shadows and both of them are buyers. Mind your purse.',
 ];
 const LUNARA_ROTATE = [
   'My cousin Seraphine writes to the moon-court still. The moon, being polite, does not answer her tone.',
   'The moon keeps a ledger of every light ever lit in the Hollow. Yours is a short page, keeper — but growing.',
   'Moonpetals are the moon’s small change. Spend them where they shine longest.',
   'We moon elves did not hide from the dark. We simply agreed to meet it on our own hours.',
+  'Seraphine’s courtesies are sharp enough to cut silk, keeper. Mine are merely accurate. The family resemblance ends there.',
+  'On red-moon nights the ledger balances itself in blood-red ink. I keep those pages closed, and so should you.',
+  'The pond keeps one silver fish the moon planted long ago — a Moonkoi. It surfaces for patient hands, keeper. Aurelia could tell you more.',
 ];
 const SYLVARIS_ROTATE = [
   'The wood remembers every keeper. It is deciding about you. Walk softly and it may decide well.',
   'A bolt spent true is a story the trees tell for a week. Spend them true, keeper.',
+  'Mireille walked my paths before she was lost to them. The wood still says her name kindly, keeper. So do I.',
+  'Aurelia’s letters come down from the tower by wind and gull. The rangers read them aloud. Even the trees listen.',
+  'Fog is the wood keeping its own counsel. Walk where it thinks least, keeper, and carry your light low.',
 ];
 const KAELITH_ROTATE = [
   'The siren owes me a song. They all owe me something.',
   'Moonpetals, keeper. Three for sight — two, for family. Shrewd is not the same as stingy.',
   'I do not sell dawn — the dune lady has that market sewn up. I sell the hours before it.',
   'Ash-grey skin, white hair, honest prices. Two of those are true.',
+  'Seraphine corrected my invoice once — in front of a customer. I framed it. Enemies with standards are worth more than friends without.',
+  'Sally and I have an arrangement now: her cakes, my stall, split honest. The Market calls it peace. I call it margin.',
+  'The emberfall sky, keeper — even the weather here is trying to sell you something. I respect it.',
 ];
 const AURELIA_ROTATE = [
   'From the tower I can see all four lands at once — frost, dune, fen, and your little wood. It looks almost peaceful. It lies beautifully.',
   'The wind tells me everything the roads are too slow to carry. Today it says: a keeper, walking. It approves.',
   'Bram’s light still burns by the beacon at night. From above, it is the second-politest light in the Hollow.',
   'If you ever grow wings, keeper, mind the frost up high. The sky over Frostmere bites.',
+  'From the tower, your claim looks like a constellation that fell and decided to stay. The sky approves of constellations with roofs.',
+  'Kaida stokes her hoard-fire on red nights until the whole south-east glows. Even the mountain keeps its distance from a warm dragon.',
+  'Faylith writes to me in firefly-code, and Lunara in ledgers. I answer both. The wind is an excellent secretary.',
 ];
 const FAYLITH_ROTATE = [
   'The fireflies keep a court too, keeper. You are discussed. Favourably. Mostly.',
   'A hundred years I have kept this glade lit with nothing but spite and phosphor. Your lantern is a relief, honestly.',
   'Lunara and I exchange letters by firefly. Hers are all ledgers. Mine are all gossip. Balance, keeper. Balance.',
   'The Market offered to buy my fireflies once, bottled. I sent back a wasp. Diplomacy.',
+  'Lunara reads my fireflies like a ledger, keeper. Every flicker accounted. It is very flattering and slightly alarming.',
+  'The Market sent a second offer for the fireflies. I sent two wasps. Escalation is also diplomacy.',
+  'Rain, keeper! The fireflies sulk, the toadstools celebrate, and the glade smells of green birthdays. I adore it. I am also soaked.',
 ];
 const KAIDA_ROTATE = [
   'The frost shrine writes to me every winter. I burn the letters for warmth. We are both content with the arrangement.',
   'Seraphine offered to buy my hoard once. I offered to buy her court. We understand each other, she and I.',
   'Walk tall, keeper. The road respects it. So do I.',
   'Everything I own, I can name. Everything I have lost, I can name faster. That is the whole of dragon philosophy.',
+  'Yuki’s last letter I did not burn. Her handwriting is… careful. The Kin keep such things. Do not make it a story, keeper.',
+  'Seraphine had my hoard priced by three appraisers. Three. I have never respected her more.',
+  'An engineer’s hands are a dragon’s compliment, keeper: they make things that outlast the maker. The Kin notice such hands.',
+];
+// Moss's own small rotation — she had none before the trades came: her
+// daily talk used to go straight to the stew. The garden talks, too.
+const MOSS_ROTATE = [
+  'The garden keeps a ledger too, keeper — in roots. Everything you plant here, it remembers. Everything you take, it forgives. Mostly.',
+  'Sally says my stews taste of flowers. Sally lies beautifully — but she buys the mushrooms, so the garden forgives her.',
+  'When the emberfall comes, the caps open early. Even the fen looks up, keeper. Even the fen.',
+];
+// Bram's deeper memories, offered one a night after his first gift — the
+// guilds the keepers kept, and the war that was a queue.
+const BRAM_LORE = [
+  'The keepers of my day held trades, keeper — guilds, with masters. Herbalist, cook, engineer, merchant, fisher. A lantern dies in untrained hands. A trade cannot burn. Learn from the Hollow’s own, while its masters still stand.',
+  'They call it the War of the Queue now. It was a queue, keeper — one flame, one winter, and every faction certain the others had been served first. I stood in it. I remember whose elbows those were.',
+  'I walked every road in this Hollow with a lit lantern, once. Frost, dune, fen, ember. The roads remember a keeper who walks them. Walk them, keeper — all of them.',
 ];
 
 // ---------------- affinity & diplomacy ---------------------------------------
@@ -490,6 +824,7 @@ const KAIDA_ROTATE = [
 const GIFT_LABELS = {
   berries: 'some fresh berries', roast: 'a roast berry, still warm',
   moonpetal: 'a moonpetal', tea: 'a cup of Spirit Tea', cake: 'a Spice Cake',
+  moonkoi: 'a Moonkoi, silver and impossible',
 };
 const AFFINITY_DATA = {
   moss: {
@@ -541,7 +876,7 @@ const AFFINITY_DATA = {
     alliedGreeting: 'If it isn’t my favourite keeper! Everything’s half price for you today. (It isn’t. But I’ll throw in the smile free.)',
   },
   lunara: {
-    liked: ['moonpetal', 'tea'],
+    liked: ['moonpetal', 'tea', 'moonkoi'],
     friendLine: 'The moon’s ledger has a new page for you, keeper. It is no longer under “debts”. It is under “names I say kindly”.',
     giftLines: ['The moon accepts your offering — and Lunara, less formally, thanks you.', 'I shall enter it in the ledger under “kindnesses, repaid in kind”.'],
     closeGiftLine: 'The altar gathered more than the rites require. One petal is yours, keeper — spend it where it shines longest.',
@@ -664,6 +999,102 @@ function changeRep(s, deltas) {
   if (parts.length) announce(s, parts.join(' · '));
 }
 
+// ---- the web: bonds between people, relations between factions -----------------
+// The matrix and the bonds, read and drifted. relOf answers how two factions
+// stand (−2…2); bondOf how two people do (−50…50). Both drift by single
+// steps from named deeds, announced like any other shift in the weather.
+const relOf = (s, a, b) => s.rel[pairKey(a, b)] || 0;
+const bondOf = (s, a, b) => s.bonds[pairKey(a, b)] || 0;
+const leaderOf = (fid) => AFFINITY_IDS.find((id) => factionOf(id) === fid);
+function shiftRel(s, a, b, d) {
+  const k = pairKey(a, b);
+  const before = s.rel[k] || 0;
+  const after = clamp(before + d, -2, 2);
+  if (after === before) return;
+  s.rel[k] = after;
+  const fa = FACTIONS.find((f) => f.id === a).name, fb = FACTIONS.find((f) => f.id === b).name;
+  announce(s, after >= 2 ? `${fa} and ${fb} — sworn allies now`
+    : after === 1 ? `${fa} and ${fb} warm toward each other`
+    : after === -1 ? `${fa} and ${fb} cool into rivalry`
+    : after <= -2 ? `${fa} and ${fb} — open enmity`
+    : `${fa} and ${fb} settle back to no account`);
+}
+function shiftBond(s, a, b, d) {
+  const k = pairKey(a, b);
+  s.bonds[k] = clamp((s.bonds[k] || 0) + d, -50, 50);
+}
+// A person's friends, by the web's own measure: bonds of +20 or warmer,
+// with the bond itself, strongest first.
+const bondFriends = (s, id) => BONDS
+  .filter((bd) => bd.a === id || bd.b === id)
+  .map((bd) => ({ other: bd.a === id ? bd.b : bd.a, v: bondOf(s, bd.a, bd.b) }))
+  .filter((f) => f.v >= 20)
+  .sort((x, y) => y.v - x.v);
+
+// The general rivalry rule — and where it does NOT run. Scripted paths
+// (quests, conversions, banishes, Kaelith's first bargain) already carry
+// their authored rivalry penalties inside changeRep, exactly as written;
+// charging them again would double the bill. So the rule lives only here,
+// on the small repeatable gains — gifts, repeat barters — that no script
+// has priced: gain a little with a faction, and each of its rivals notes
+// it, at a fifth of the gain, never less than a point.
+function gainRepEcho(s, fid, amt) {
+  const deltas = { [fid]: amt };
+  if (amt > 0) {
+    for (const f of FACTIONS) {
+      if (f.id === fid || deltas[f.id] !== undefined) continue;
+      if (relOf(s, fid, f.id) <= -1) deltas[f.id] = -Math.max(1, Math.round(amt * 0.2));
+    }
+  }
+  changeRep(s, deltas);
+}
+
+// Word travels along the web: an errand done for one person warms their
+// friends toward the keeper a little — +2 affinity apiece, spoken once.
+function bondEcho(s, id) {
+  const friends = bondFriends(s, id).filter((f) => AFFINITY_IDS.includes(f.other));
+  if (!friends.length) return;
+  for (const f of friends) gainAffinity(s, f.other, 2);
+  const names = friends.map((f) => NPC_SOCIAL[f.other].name).join(' and ');
+  announce(s, `Word of it reaches ${names} — ${NPC_SOCIAL[id].name}’s friends think better of you`);
+}
+// And when someone takes the keeper for Devoted, their friends hear of
+// that too — a warmer echo, once, at the scene itself.
+function devotedBondBoost(s, id) {
+  const friends = bondFriends(s, id).filter((f) => AFFINITY_IDS.includes(f.other));
+  if (!friends.length) return;
+  for (const f of friends) gainAffinity(s, f.other, 5);
+  const names = friends.map((f) => NPC_SOCIAL[f.other].name).join(' and ');
+  addFloater(s, s.player.x, s.player.y - 58, `${names} — ${NPC_SOCIAL[id].name}’s friends, warmed by her word`, '#ffd98a');
+}
+// A Lost One's fate moves her bonds, both ways: her friends among the
+// Hollow's people warm to the keeper who freed her (+3), or cool on the
+// one who banished her (−4) — and the bond itself shifts with the deed.
+function lostBondShift(s, lostId, freed) {
+  for (const bd of BONDS) {
+    if (bd.a !== lostId && bd.b !== lostId) continue;
+    const other = bd.a === lostId ? bd.b : bd.a;
+    shiftBond(s, lostId, other, freed ? 5 : -10);
+    if (!AFFINITY_IDS.includes(other)) continue;
+    gainAffinity(s, other, freed ? 3 : -4);
+    addFloater(s, s.player.x, s.player.y - 58,
+      freed ? `${NPC_SOCIAL[other].name} hears who freed her friend — +3`
+        : `${NPC_SOCIAL[other].name} hears who banished her friend — −4`,
+      NPC_SOCIAL[other].color);
+  }
+}
+
+// The alliance web's one hard rule: a faction will not give its Allied
+// favours — the standing trade, the answered call — to a keeper who stands
+// Allied with its rival or enemy. Neutrality costs nothing; a sworn friend
+// of the Umbral is not served by the Court.
+function allianceBlocked(s, fid) {
+  for (const f of FACTIONS) {
+    if (f.id !== fid && s.rep[f.id] >= 70 && relOf(s, fid, f.id) <= -1) return f;
+  }
+  return null;
+}
+
 // The one-time scene at Devoted: a promise, a bundle, and a favour that
 // lasts (each buff reads s.devoted[id] where it already lives).
 function devotedScene(s, id) {
@@ -672,6 +1103,7 @@ function devotedScene(s, id) {
   openDialogue(s, soc.name.toUpperCase(), soc.color, d.devotedLines, (st) => {
     st.devoted[id] = true;
     for (const [key, n] of d.devotedItems) st.inv[key] += n;
+    devotedBondBoost(st, id); // her friends hear what she has sworn, and warm
     addFloater(st, st.player.x, st.player.y - 44, d.devotedNote, soc.color);
     burst(st, st.player.x, st.player.y - 14, soc.color, 16, 70);
     SFX.shard();
@@ -685,7 +1117,8 @@ function devotedScene(s, id) {
 // (and a little of their faction's regard) is not.
 function giftScene(s, id) {
   const d = AFFINITY_DATA[id], soc = NPC_SOCIAL[id];
-  const key = d.liked.find((k) => s.inv[k] > 0);
+  const key = d.liked.find((k) => s.inv[k] > 0
+    && (k !== 'moonkoi' || profRank(s, 'fisher') >= 3)); // the silver fish is a gift only a master Fisher may give
   if (!key) return false;
   openDialogue(s, soc.name.toUpperCase(), soc.color, [
     `You offer ${soc.name} ${GIFT_LABELS[key]}…`,
@@ -693,7 +1126,14 @@ function giftScene(s, id) {
   ], (st) => {
     st.inv[key]--;
     gainAffinity(st, id, 8);
-    changeRep(st, { [factionOf(id)]: 3 });
+    gainRepEcho(st, factionOf(id), 3);
+    // a gift of the kind her friend gives is known for what it is: +2 more
+    const fromFriend = bondFriends(st, id).some((f) => AFFINITY_IDS.includes(f.other)
+      && AFFINITY_DATA[f.other].closeGift.key === key);
+    if (fromFriend) {
+      gainAffinity(st, id, 2);
+      addFloater(st, st.player.x, st.player.y - 58, 'She knows where this came from — +2', '#ffd98a');
+    }
     addFloater(st, st.player.x, st.player.y - 44, `${soc.name} +8 — a gift, gladly given`, soc.color);
     SFX.pickup();
   });
@@ -715,8 +1155,12 @@ function npcGiftScene(s, id) {
 }
 
 // The Allied standing offer: one trade per faction, through its member.
+// The web's rule applies: no Allied favours from a faction whose rival
+// holds the keeper Allied (see allianceBlocked) — the scene simply does
+// not open; the panel and the horn's menu say why.
 function alliedTradeScene(s, id) {
   if (!isAlliedTo(s, id)) return false;
+  if (allianceBlocked(s, factionOf(id))) return false;
   const t = ALLIED_TRADES[id], soc = NPC_SOCIAL[id];
   if (s.inv[t.costKey] < t.costN) return false;
   openDialogue(s, soc.name.toUpperCase(), soc.color, [t.line], (st) => {
@@ -728,6 +1172,234 @@ function alliedTradeScene(s, id) {
     SFX.pickup();
   });
   return true;
+}
+
+// ---- the call for aid ------------------------------------------------------------
+// The horn (I): a menu of the Hollow's factions and whether each will
+// answer tonight. A faction answers when its standing is Friendly or
+// better, it is not resting from a recent call (two nights), it has not
+// already sent its company, and the web's rule does not forbid it — a
+// faction sends no arms to a keeper who stands Allied with its rival.
+// Answering costs 8 of its regard, paid on the call. By day the menu still
+// opens — knowledge is free — but every row says why the dark is required.
+function aidBlocker(s, fid) {
+  const rep = s.rep[fid];
+  if (rep < 30) return `${standingName(rep)} — they answer only friends (standing 30+)`;
+  const blocker = allianceBlocked(s, fid);
+  if (blocker) return `they will not serve a friend of the ${blocker.name}`;
+  if (s.allies.some((a) => a.aid === fid)) return 'their company is already at your side';
+  const last = s.aidCd[fid];
+  if (last !== undefined && s.day - last < AID_COOLDOWN) {
+    const left = AID_COOLDOWN - (s.day - last);
+    return `resting — they march again in ${left} night${left === 1 ? '' : 's'}`;
+  }
+  if (!isNight(s)) return 'they come only in the dark';
+  return null;
+}
+function buildAidRows(s) {
+  return FACTIONS.map((f) => {
+    const def = AID[f.id], leader = NPC_SOCIAL[leaderOf(f.id)];
+    const why = aidBlocker(s, f.id);
+    return {
+      fid: f.id, can: !why, why: why || '',
+      label: `${def.name} — ${f.name}`,
+      sub: why || `−${aidCostOf(s)} standing · ${def.note}`,
+      color: leader.color,
+    };
+  });
+}
+// Where borrowed arms stand: the nearest of the keeper's own works the
+// player is holding, or the keeper's own side when the field is bare.
+function aidPost(s) {
+  let best = null, bd = 1e9;
+  for (const st of s.structures) {
+    if (!TERRITORY_ANCHORS.has(st.kind)) continue;
+    const d = dist(s.player.x, s.player.y, st.x, st.y);
+    if (d < bd) { bd = d; best = st; }
+  }
+  return best && bd <= anchorR(best) + 60 ? { x: best.x, y: best.y } : { x: s.player.x, y: s.player.y };
+}
+function callAid(s, fid) {
+  const def = AID[fid], f = FACTIONS.find((x) => x.id === fid);
+  const leaderId = leaderOf(fid), leader = NPC_SOCIAL[leaderId];
+  const wasAllied = s.rep[fid] >= 70;
+  changeRep(s, { [fid]: -aidCostOf(s) }); // the price of the call, paid in regard — a scripted cost, no echo (a Merchant III is charged less)
+  s.aidCd[fid] = s.day;
+  s.aidCalled = true; // the Hollow's talk remembers a horn blown (see extraLines)
+  unlockFeat(s, 'horn');
+  // the web notices a call: the answering leader's rivals cool toward her
+  // keeper a little, and the leaders' own bonds strain by a thread
+  const cooled = [];
+  for (const g of FACTIONS) {
+    if (g.id === fid || relOf(s, fid, g.id) > -1) continue;
+    const gl = leaderOf(g.id);
+    if (AFFINITY_IDS.includes(gl)) { gainAffinity(s, gl, -2); cooled.push(NPC_SOCIAL[gl].name); }
+    shiftBond(s, leaderId, gl, -3);
+  }
+  if (cooled.length) announce(s, `The call is noted elsewhere — ${cooled.join(' and ')} cool${cooled.length === 1 ? 's' : ''} toward you`);
+  if (def.kind === 'material') {
+    s.inv.wood += 6; s.inv.stone += 4; s.inv.cake++;
+    burst(s, s.player.x, s.player.y - 10, def.color, 14, 60);
+    addFloater(s, s.player.x, s.player.y - 44, '+6 Wood · +4 Stone · +1 Spice Cake — the caravan provides', def.color);
+    showToast(s, def.name, def.arrive);
+    SFX.pickup();
+    return;
+  }
+  const count = wasAllied ? def.allied : def.count;
+  let power = (def.power || 0) * (1 + s.affinity[leaderId] / 400); // a leader who loves the keeper sends her best
+  if (s.devoted[leaderId]) power *= 1.15; // a Devoted friend's company fights like it means it
+  const slotBase = s.allies.filter((a) => a.aid).length;
+  for (let i = 0; i < count; i++) {
+    const ang = (i / Math.max(1, count)) * Math.PI * 2 + 0.7;
+    s.allies.push({
+      id: 'aid-' + fid + '-' + i, aid: fid, aidName: def.name, color: def.color,
+      elem: def.elem, power, cadence: def.cadence, healer: def.kind === 'healer',
+      state: 'ally', x: s.player.x + Math.cos(ang) * 46, y: s.player.y + Math.sin(ang) * 46,
+      vx: 0, vy: 0, atkCd: 1 + i * 0.3, healCd: 1, phase: s.rng.range(0, 6), dir: 1, flash: 0,
+      slot: slotBase + i,
+    });
+    burst(s, s.player.x + Math.cos(ang) * 46, s.player.y + Math.sin(ang) * 46 - 10, def.color, 10, 55);
+  }
+  showToast(s, `${def.name} answers`, def.arrive + (s.devoted[leaderId] ? ' They fight the harder for a Devoted friend.' : ''));
+  SFX.shard();
+}
+
+// ---- the stalls: Ember Coins and the trade panel ----------------------------------
+// The systematic layer over the Hollow's barters: T beside any of its
+// people opens their stall in the forge panel's manner. Kaelith keeps the
+// general stall — arms and armour, then kit and table, then two pages
+// where the keeper sells: goods by the bundle, and spare arms at a price
+// read off the piece. Every other trader keeps a small specialty stock.
+// Two of the general stall's wares are marked down each day — the Market's
+// specials, chosen by a seeded hand that never touches the night's luck.
+function tradeSpecials(s) {
+  const rng = new RNG(`trade-${s.seed}-${s.day}`);
+  const all = [];
+  KAELITH_PAGES.forEach((page, p) => page.forEach((e, i) => all.push(p + ':' + i)));
+  const picks = new Set();
+  const want = profRank(s, 'merchant') >= 3 ? 3 : 2; // a Merchant of the third rank talks a third special out of the day
+  while (picks.size < want && picks.size < all.length) picks.add(all[Math.floor(rng.next() * all.length)]);
+  return picks;
+}
+// The till's arithmetic: diplomacy first, then the heart's own discount.
+function tradePrice(s, npcId, base) {
+  let p = base;
+  const rep = repOf(s, npcId);
+  if (rep >= 70) p *= 0.8;
+  else if (rep >= 30) p *= 0.9;
+  else if (rep <= -10) p *= 1.25;
+  if (s.affinity[npcId] >= 75) p *= 0.9;
+  else if (s.affinity[npcId] >= 50) p *= 0.95;
+  if (profRank(s, 'merchant') >= 2) p *= 0.9; // a Merchant's eye: a tenth off, under all the rest
+  return Math.max(1, Math.round(p));
+}
+const gearSellPrice = (id) => {
+  const g = GEAR[id];
+  if (g.cost) return Math.max(3, Math.floor((g.cost.wood + 2 * g.cost.stone) / 2));
+  if (g.slot === 'weapon') return Math.max(3, Math.floor(g.dmg * 0.6));
+  if (g.slot === 'armour') return Math.max(3, g.armor);
+  return 8; // charms
+};
+function openTrade(s, npcId) {
+  if (isHostileTo(s, npcId)) {
+    addFloater(s, s.player.x, s.player.y - 44, `${NPC_SOCIAL[npcId].name} will not trade with you — not at any price`, '#e06a5a');
+    SFX.hurt();
+    return;
+  }
+  s.trade = { npc: npcId, page: 0, rows: [] };
+  s.forge = null; s.cook = false; s.aidOpen = false;
+  refreshTrade(s);
+  SFX.blip();
+}
+// The stall's rows, rebuilt whenever the panel stands open — coins move,
+// packs empty, and the keeper should never be offered yesterday's shelf.
+// A Wary trader shows only the first half of any stock (rounded up).
+function refreshTrade(s) {
+  const t = s.trade;
+  if (!t) return;
+  const npcId = t.npc, soc = NPC_SOCIAL[npcId];
+  const wary = isWaryTo(s, npcId);
+  const rows = [];
+  const buyRow = (entry, special) => {
+    const isGear = !!entry.gear;
+    const name = isGear ? GEAR[entry.gear].name : INV_NAMES[entry.inv];
+    const owned = isGear && s.gear.owned[entry.gear];
+    const price = tradePrice(s, npcId, special ? Math.round(entry.price * 0.7) : entry.price);
+    rows.push({
+      label: name + (special ? ' ★' : ''), note: owned ? 'already yours' : (isGear ? GEAR[entry.gear].kind : 'a good, spent and gone'),
+      price: owned ? '—' : price + 'c', can: !owned && s.inv.coins >= price,
+      act: { type: 'buy', gear: entry.gear || null, inv: entry.inv || null, price },
+    });
+  };
+  if (npcId === 'kaelith') {
+    const specials = tradeSpecials(s);
+    t.pages = ['Arms & armour', 'Kit & table', 'Sell — your goods', 'Sell — spare arms'];
+    if (t.page <= 1) {
+      let stock = KAELITH_PAGES[t.page];
+      if (wary) stock = stock.slice(0, Math.ceil(stock.length / 2));
+      stock.forEach((e, i) => buyRow(e, specials.has(t.page + ':' + i)));
+    } else if (t.page === 2) {
+      for (const g of SELL_GOODS) {
+        const total = Math.round(g.rate * g.n * (profRank(s, 'merchant') >= 1 ? 1.2 : 1)); // a Merchant's goods fetch a fifth more
+        rows.push({
+          label: `${g.n} ${INV_NAMES[g.key]}`, note: `you carry ${s.inv[g.key] || 0}`,
+          price: '+' + total + 'c', can: (s.inv[g.key] || 0) >= g.n,
+          act: { type: 'sellgood', key: g.key, n: g.n, total },
+        });
+      }
+    } else {
+      // the regalia is never spare: what woke with the keeper is not sold
+      const spare = GEAR_ORDER.filter((id) => s.gear.owned[id] && !GEAR[id].relic
+        && s.gear.weapon !== id && s.gear.armour !== id && s.gear.charm !== id);
+      if (!spare.length) rows.push({ label: 'Nothing spare to sell', note: 'what you wear and wield stays yours', price: '', can: false, act: null });
+      for (const id of spare.slice(0, 9)) {
+        const price = Math.round(gearSellPrice(id) * (profRank(s, 'merchant') >= 1 ? 1.2 : 1));
+        rows.push({
+          label: GEAR[id].name, note: GEAR[id].kind + ' — spare',
+          price: '+' + price + 'c', can: true,
+          act: { type: 'sellgear', id, price },
+        });
+      }
+    }
+  } else {
+    t.pages = [`${soc.name}’s stock`];
+    let stock = NPC_STOCKS[npcId] || [];
+    if (wary) stock = stock.slice(0, Math.ceil(stock.length / 2));
+    stock.forEach((e) => buyRow(e, false));
+  }
+  t.rows = rows;
+}
+function tradeAct(s, row) {
+  if (!row || !row.can || !row.act) { SFX.hurt(); return; }
+  const a = row.act, p = s.player;
+  if (a.type === 'buy') {
+    if (s.inv.coins < a.price) { SFX.hurt(); return; }
+    s.inv.coins -= a.price;
+    if (a.gear) {
+      s.gear.owned[a.gear] = true;
+      addFloater(s, p.x, p.y - 44, `${GEAR[a.gear].name} — yours (C, then T, to wear it)`, '#ffd98a');
+    } else {
+      s.inv[a.inv]++;
+      addFloater(s, p.x, p.y - 44, `+1 ${INV_NAMES[a.inv]}`, '#ffd98a');
+    }
+    SFX.pickup();
+  } else if (a.type === 'sellgood') {
+    if ((s.inv[a.key] || 0) < a.n) { SFX.hurt(); return; }
+    s.inv[a.key] -= a.n;
+    s.inv.coins += a.total;
+    addFloater(s, p.x, p.y - 44, `+${a.total} Ember Coins`, '#ffd98a');
+    SFX.pickup();
+  } else if (a.type === 'sellgear') {
+    if (!s.gear.owned[a.id]) { SFX.hurt(); return; }
+    delete s.gear.owned[a.id];
+    s.inv.coins += a.price;
+    addFloater(s, p.x, p.y - 44, `${GEAR[a.id].name} sold — +${a.price} Ember Coins`, '#ffd98a');
+    SFX.pickup();
+  }
+  // the till teaches: a Merchant practices by the coin's volume, either way
+  if (a.type === 'buy') gainProfXp(s, 'merchant', Math.max(1, Math.round(a.price / 8)));
+  else gainProfXp(s, 'merchant', Math.max(1, Math.round((a.type === 'sellgood' ? a.total : a.price) / 8)));
+  refreshTrade(s);
 }
 
 // Who is speaking, worn under their name in the dialogue header: their
@@ -747,8 +1419,164 @@ function socialLines(s, id, base) {
   if (s.socialDay[id] !== s.day) {
     if (isAlliedTo(s, id)) out.push(AFFINITY_DATA[id].alliedGreeting);
     if (s.affinity[id] >= 25) out.push(AFFINITY_DATA[id].friendLine);
+    if (BOND_LINES[id]) out.push(BOND_LINES[id]); // the day's word about their own people
   }
+  out.push(...extraLines(s, id)); // the day's topical word — red moons, felled mountains, new trades
   out.push(base);
+  return out;
+}
+
+// ---------------- the keeper's second education: five trades -------------------
+// Beside the calling, a keeper may learn a trade — from a master, and only
+// from a friend: each of the Hollow's people teaches theirs once the
+// keeper stands Friend (affinity 25) with them. Experience comes from
+// doing the work itself; ranks come at the thresholds in config, and each
+// rank's perk is wired into the system it names — the garden, the pot,
+// the works, the till, the pond.
+const PROF_BY_ID = {};
+for (const p of PROFESSIONS) PROF_BY_ID[p.id] = p;
+function profRank(s, id) {
+  const P = PROF_BY_ID[id];
+  if (!P || !s.profTaught[id]) return 0;
+  const xp = s.profs[id] || 0;
+  let r = 0;
+  for (const t of P.xp) if (xp >= t) r++;
+  return r;
+}
+function gainProfXp(s, id, amt) {
+  if (!s.profTaught[id] || amt <= 0) return;
+  const P = PROF_BY_ID[id];
+  const before = profRank(s, id);
+  s.profs[id] = (s.profs[id] || 0) + amt;
+  const after = profRank(s, id);
+  if (after > before) {
+    const soc = NPC_SOCIAL[P.mentor];
+    announce(s, `${P.name} — rank ${after} of 3: ${P.perks[after - 1]}`);
+    addFloater(s, s.player.x, s.player.y - 62, `${P.name} rank ${after} — ${soc.name}’s teaching bears fruit`, P.color);
+    burst(s, s.player.x, s.player.y - 12, P.color, 12, 60);
+    SFX.shard();
+  }
+}
+// The teaching itself: a short scene in the mentor's own talk flow,
+// offered once — at the first conversation after the keeper stands Friend
+// with them. It outranks small talk and gifts, and yields to quests.
+function learnProfScene(s, id) {
+  const P = PROF_BY_ID[id];
+  if (!P || s.profTaught[id] || s.affinity[P.mentor] < 25) return false;
+  const soc = NPC_SOCIAL[P.mentor];
+  openDialogue(s, soc.name.toUpperCase(), soc.color, P.teach, (st) => {
+    st.profTaught[id] = true;
+    addFloater(st, st.player.x, st.player.y - 58, `Trade learned — ${P.name} (learn it by doing: ${P.activity})`, P.color);
+    burst(st, st.player.x, st.player.y - 12, P.color, 12, 60);
+    SFX.shard();
+    pipCelebrate(st);
+  });
+  return true;
+}
+// The horn's price, read by the menu and the call alike: a Merchant of
+// the third rank is owed less standing by everyone — the Market sees to it.
+const aidCostOf = (s) => AID_COST - (profRank(s, 'merchant') >= 3 ? 3 : 0);
+
+// ---------------- feats: what the Hollow remembers ------------------------------
+function unlockFeat(s, id) {
+  const f = FEATS.find((x) => x.id === id);
+  if (!f || s.feats[id]) return;
+  s.feats[id] = true;
+  announce(s, `Feat — ${f.name}: ${f.desc}`);
+  addFloater(s, s.player.x, s.player.y - 70, `✦ Feat — ${f.name}`, '#ffd23d');
+  SFX.shard();
+}
+// The state-shaped feats are swept once a frame: cheap, and impossible to
+// miss a threshold crossed in someone else's code.
+function checkFeats(s) {
+  if (s.shards >= 1) unlockFeat(s, 'shardbearer');
+  if (s.structures.length >= 10) unlockFeat(s, 'masterbuilder');
+  if (AFFINITY_IDS.some((id) => s.affinity[id] >= 75)) unlockFeat(s, 'devoted');
+  if (FACTIONS.some((f) => s.rep[f.id] >= 70)) unlockFeat(s, 'allied');
+  if ((s.inv.coins || 0) >= 100) unlockFeat(s, 'coinpurse');
+  if (RECIPES.every((r) => s.cooked[r.id])) unlockFeat(s, 'gourmet');
+  if (PROFESSIONS.some((p) => profRank(s, p.id) >= 3)) unlockFeat(s, 'mastertrade');
+  if (['metMoss', 'metSera', 'metYuki', 'metSally', 'metLunara', 'metSylvaris', 'metKaelith', 'metAurelia', 'metFaylith', 'metKaida']
+    .every((k) => s.npc[k])) unlockFeat(s, 'polyglot');
+}
+
+// ---------------- the day's topical word -----------------------------------------
+// Beyond the rotation, the Hollow's people notice the world: a red moon, a
+// felled mountain, a horn blown in the dark, the weather, the keeper's new
+// trade. One such word a day each (see socialLines), and the two great
+// events — the Hulk's fall, the third shard — are remarked once, ever, by
+// the people they concern.
+const REACTIVE = {
+  moss: [
+    { when: (s) => profRank(s, 'herbalist') >= 1, text: 'Your hands are learning the green trade, keeper. The garden approves — I can tell by how it leans toward you.' },
+    { when: (s) => s.weather === 'rain', text: 'Rain, keeper. The garden drinks and I rest. Even herbalists are allowed weather.' },
+    { when: (s) => isBloodMoon(s) && isNight(s), text: 'A red moon tonight. The garden will keep its leaves shut, and so will I. Walk home by your light, keeper.' },
+  ],
+  sera: [
+    { once: 'hulk', when: (s) => s.hulkFelled, text: 'Word reached the court before you did, keeper: the mountain is felled. Even my fan is impressed. Do not let it go to your head.' },
+    { once: 'end', when: (s) => s.shards >= 3, text: 'Three shards, keeper. The court can count. Finish it — and when the beacon burns, remember who tolerated you first.' },
+    { when: (s) => isBloodMoon(s) && isNight(s), text: 'A red moon over my ruins. Hold your light high tonight — the court is watching, and the court does not watch just anyone.' },
+    { when: (s) => s.aidCalled, text: 'You blew the horn, and the Hollow answered. Even the moon-court heard it. Power, keeper, is mostly being owed favours.' },
+    { when: (s) => profRank(s, 'cook') >= 1, text: 'They tell me you cook now, keeper. A keeper with a trade is a keeper who stays. How… settled of you.' },
+  ],
+  yuki: [
+    { when: (s) => isBloodMoon(s), text: 'The moon is red tonight. I shall ring the bell twice — once for the frost, and once for whoever is walking in it. That is you, keeper.' },
+    { when: (s) => s.weather === 'fog', text: 'Fog on the shrine road. The frost does not mind being unseen, keeper. It minds being unheard. Ring something.' },
+    { when: (s) => profRank(s, 'fisher') >= 1, text: 'Aurelia writes that you fish now. The shrine approves of patience, keeper. It is most of what we practice.' },
+  ],
+  sally: [
+    { when: (s) => profRank(s, 'cook') >= 1, text: 'Smelled your cooking from the dunes, keeper. Getting better. The pot promotes those who feed it — I taught you that.' },
+    { when: (s) => s.aidCalled, text: 'Heard the horn, keeper. Even my caravan stood still for it. The Hollow answers its friends — and charges the rest double.' },
+    { when: (s) => s.weather === 'emberfall', text: 'Embers falling, keeper! The dunes sweep them up for tinder. Free stock, falling from the sky — my favourite kind.' },
+  ],
+  lunara: [
+    { once: 'end', when: (s) => s.shards >= 3, text: 'Three shards, keeper. The moon’s ledger is nearly balanced. Carry them home — I should like to watch the beacon learn your name.' },
+    { when: (s) => profRank(s, 'fisher') >= 3, text: 'You fish the pond with a master’s patience now. If the silver one comes to your line, keeper — the moon would not begrudge me a gift of it.' },
+    { when: (s) => isBloodMoon(s), text: 'A red moon is the moon in a temper, keeper. I keep its accounts on such nights, and I keep them closed.' },
+  ],
+  sylvaris: [
+    { once: 'hulk', when: (s) => s.hulkFelled, text: 'The wood felt the mountain fall, keeper — a silence where its footsteps were. The rangers will drink to you. Quietly. We do everything quietly.' },
+    { when: (s) => profRank(s, 'engineer') >= 1, text: 'Your works stand straighter these days, keeper. The wood notices carpentry. It notices everything, eventually.' },
+    { when: (s) => s.weather === 'fog', text: 'Fog in Emberwood is the wood thinking, keeper. Walk where it thinks least.' },
+  ],
+  kaelith: [
+    { when: (s) => profRank(s, 'merchant') >= 1, text: 'Word in the Market: the keeper trades like family now. My teaching, keeper. I take full credit, and a small commission of pride.' },
+    { when: (s) => s.aidCalled, text: 'The horn, keeper. Even the Market stopped haggling to listen. A call answered is a debt the whole Hollow cosigns.' },
+    { when: (s) => isBloodMoon(s) && isNight(s), text: 'Red moon, red prices, keeper. Everything costs more when the mountain walks. Everything except my regard, which is priceless and therefore unsold.' },
+  ],
+  aurelia: [
+    { when: (s) => profRank(s, 'fisher') >= 1, text: 'From the tower I watch you fish, keeper. Such patience, for a creature of the ground. The pond is deciding about you. It decides slowly.' },
+    { when: (s) => s.weather === 'rain', text: 'Rain, keeper! The sky is doing its one trick again. From up here it is all silver. From down there, I gather, it is mostly wet.' },
+    { when: (s) => s.aidCalled, text: 'I heard the horn from the tower, keeper. The wind carried it everywhere at once. Even the factions pretend not to listen. They listen.' },
+  ],
+  faylith: [
+    { when: (s) => s.weather === 'emberfall', text: 'Embers are falling, keeper! The fireflies are beside themselves — cousins, visiting from the sky. The glade is hosting. I am exhausted and delighted.' },
+    { when: (s) => profRank(s, 'herbalist') >= 2, text: 'You plant gardens now, keeper. The glade has Opinions about gardens. Mostly fond ones. Grow something pink for me.' },
+    { when: (s) => isBloodMoon(s), text: 'The moon is red and the fireflies are hiding under the toadstools, keeper. Even queens keep small hours on red nights.' },
+  ],
+  kaida: [
+    { once: 'hulk', when: (s) => s.hulkFelled, text: 'So. The mountain is felled, and by your hand. The Kin will hear of it from me, keeper — and the Kin do not impress easily.' },
+    { when: (s) => profRank(s, 'engineer') >= 1, text: 'An engineer’s hands, keeper. I can tell by the walls. Walls are arguments the night cannot answer — make more of them.' },
+    { when: (s) => isBloodMoon(s), text: 'A red night comes, keeper. Stoke your fires and walk tall. If the mountain takes my dare again, you know where it walks.' },
+  ],
+};
+// The remarks a conversation opens with, beyond the social pattern: the
+// once-ever event words first, then — once a day — one topical word.
+function extraLines(s, id) {
+  const out = [];
+  const list = REACTIVE[id] || [];
+  for (const r of list) {
+    if (r.once && !s.eventSeen[id + ':' + r.once] && r.when(s)) {
+      s.eventSeen[id + ':' + r.once] = true;
+      out.push(r.text);
+    }
+  }
+  if (out.length < 2 && s.reactDay[id] !== s.day) {
+    for (const r of list) {
+      if (r.once) continue;
+      if (r.when(s)) { out.push(r.text); s.reactDay[id] = s.day; break; }
+    }
+  }
   return out;
 }
 
@@ -792,6 +1620,7 @@ function talkMoss(s) {
         gainAffinity(st, 'moss', 20);
         awardPoint(st, 'an errand done');
         changeRep(st, { wilds: 15 });
+        bondEcho(st, 'moss'); // word of an errand done travels along her bonds
         burst(st, st.player.x, st.player.y - 14, '#ffb347', 14, 60);
         addFloater(st, st.player.x, st.player.y - 44, 'Ember Charm — lantern +25%', '#ffd23d');
         SFX.shard();
@@ -806,10 +1635,18 @@ function talkMoss(s) {
   }
   // the quest is done: first the society scenes, then her stew — always on,
   // at two sticks a bowl (one, for a Close friend of the garden)
+  if (learnProfScene(s, 'herbalist')) return;
   if (devotedScene(s, 'moss')) return;
   if (giftScene(s, 'moss')) return;
   if (npcGiftScene(s, 'moss')) return;
   if (alliedTradeScene(s, 'moss')) return;
+  // once a day, before the stew, the garden talks — Moss's warmer words,
+  // like everyone else's, are a daily kindness (see socialLines)
+  if (s.socialDay.moss !== s.day) {
+    const line = MOSS_ROTATE[s.npc.mossTalk % MOSS_ROTATE.length];
+    openDialogue(s, 'MOSS', '#7dd87d', socialLines(s, 'moss', line), (st) => { st.npc.mossTalk++; st.socialDay.moss = st.day; });
+    return;
+  }
   if (isWaryTo(s, 'moss')) {
     openDialogue(s, 'MOSS', '#7dd87d', [
       'The pot is off the fire for you today, keeper. Word travels, even to gardens.',
@@ -827,7 +1664,7 @@ function talkMoss(s) {
       st.player.hunger = 100;
       st.player.hp = Math.min(maxHpOf(st), st.player.hp + (isFriendlyTo(st, 'moss') ? 15 : 10) + 5); // her Warm Hearth: the pot mends more than the recipe says
       gainAffinity(st, 'moss', 3);
-      changeRep(st, { wilds: 2 });
+      gainRepEcho(st, 'wilds', 2); // a repeatable gain: the web's rivalry rule applies
       addFloater(st, st.player.x, st.player.y - 44, 'Moss’s stew — hunger restored', '#ffd98a');
       SFX.eat();
     });
@@ -875,6 +1712,13 @@ function talkBram(s) {
       recruitPip(st);
     });
   } else {
+    // on later nights the old keeper talks — of the guilds the keepers
+    // kept, and of the war that was a queue — one memory a night
+    if (s.bramLoreDay !== s.day) {
+      lines.push(BRAM_LORE[s.npc.bramTalk % BRAM_LORE.length]);
+      s.npc.bramTalk++;
+      s.bramLoreDay = s.day;
+    }
     openDialogue(s, 'BRAM', '#c7d6ea', lines);
   }
 }
@@ -900,6 +1744,7 @@ function talkSera(s) {
         gainAffinity(st, 'sera', 20);
         awardPoint(st, 'an errand done');
         changeRep(st, { court: 15, umbral: -5, altar: -3 }); // the Court rises; its rivals note it
+        bondEcho(st, 'sera');
         burst(st, st.player.x, st.player.y - 14, '#bfeaff', 14, 60);
         addFloater(st, st.player.x, st.player.y - 44, 'Starlight Brooch — it points to the shards', '#cfe9ff');
         SFX.shard();
@@ -940,6 +1785,7 @@ function talkYuki(s) {
         gainAffinity(st, 'yuki', 20);
         awardPoint(st, 'an errand done');
         changeRep(st, { shrine: 15 });
+        bondEcho(st, 'yuki');
         st.inv.tea++;
         burst(st, st.player.x, st.player.y - 14, '#cfe4ff', 14, 60);
         addFloater(st, st.player.x, st.player.y - 44, 'Frostbell — shades slow in your light · +1 Spirit Tea', '#dceeff');
@@ -974,7 +1820,7 @@ function talkYuki(s) {
       if (closeYuki) st.player.hp = Math.min(maxHpOf(st), st.player.hp + 15);
       if (isFriendlyTo(st, 'yuki')) st.ember = Math.min(EMBER_MAX, st.ember + 15);
       gainAffinity(st, 'yuki', 3);
-      changeRep(st, { shrine: 2 });
+      gainRepEcho(st, 'shrine', 2); // a repeatable gain: the web's rivalry rule applies
       addFloater(st, st.player.x, st.player.y - 44, '+1 Spirit Tea', '#dceeff');
       SFX.cook();
     });
@@ -1026,6 +1872,7 @@ function talkSally(s) {
   }
   // the glass is sold: the society scenes, then it's cakes — two stones a
   // slice (one, at family price), while stones last
+  if (learnProfScene(s, 'cook')) return;
   if (devotedScene(s, 'sally')) return;
   if (giftScene(s, 'sally')) return;
   if (npcGiftScene(s, 'sally')) return;
@@ -1047,7 +1894,7 @@ function talkSally(s) {
       st.inv.cake++;
       if (isFriendlyTo(st, 'sally')) st.inv.berries++;
       gainAffinity(st, 'sally', 3);
-      changeRep(st, { scavengers: 2 });
+      gainRepEcho(st, 'scavengers', 2); // a repeatable gain: the web's rivalry rule applies
       addFloater(st, st.player.x, st.player.y - 44, '+1 Spice Cake', '#ffd98a');
       SFX.pickup();
     });
@@ -1077,6 +1924,7 @@ function talkLunara(s) {
         gainAffinity(st, 'lunara', 20);
         awardPoint(st, 'an errand done');
         changeRep(st, { altar: 15, court: -5 }); // the moon rises; the Court notes its rival's gain
+        bondEcho(st, 'lunara');
         burst(st, st.player.x, st.player.y - 14, '#d8d2ff', 14, 60);
         addFloater(st, st.player.x, st.player.y - 44, 'Moonveil Charm — lantern +15% by night', '#ddd8ff');
         SFX.shard();
@@ -1120,6 +1968,7 @@ function talkSylvaris(s) {
         gainAffinity(st, 'sylvaris', 20);
         awardPoint(st, 'an errand done');
         changeRep(st, { rangers: 15 });
+        bondEcho(st, 'sylvaris');
         burst(st, st.player.x, st.player.y - 14, '#b7e39a', 14, 60);
         addFloater(st, st.player.x, st.player.y - 44, 'Ranger’s Quiver — Ember Bolt costs 15', '#cdeeb4');
         SFX.shard();
@@ -1153,6 +2002,7 @@ function talkKaelith(s) {
   // whenever the petals are in hand — and his first bargain is an event.
   // His Shrewdness sets the price: three petals to a stranger's keeper,
   // two to family — and one of those back besides, at Close.
+  if (learnProfScene(s, 'merchant')) return;
   if (devotedScene(s, 'kaelith')) return;
   const draughtCost = s.affinity.kaelith >= 50 ? 2 : 3;
   if (s.inv.moonpetal >= draughtCost) {
@@ -1174,7 +2024,7 @@ function talkKaelith(s) {
       if (isFriendlyTo(st, 'kaelith')) st.ember = Math.min(EMBER_MAX, st.ember + 25); // a taste on the house
       gainAffinity(st, 'kaelith', 3);
       if (!st.kaelithDealt) { st.kaelithDealt = true; changeRep(st, { umbral: 10, court: -4 }); }
-      else changeRep(st, { umbral: 2 });
+      else gainRepEcho(st, 'umbral', 2); // repeat bargains are repeatable gains: the web's rule applies
       addFloater(st, st.player.x, st.player.y - 44, '+1 Umbral Draught — drink for Night Sight', '#cfc4ff');
       SFX.pickup();
     });
@@ -1207,6 +2057,7 @@ function talkAurelia(s) {
         gainAffinity(st, 'aurelia', 20);
         awardPoint(st, 'an errand done');
         changeRep(st, { sky: 15 });
+        bondEcho(st, 'aurelia');
         burst(st, st.player.x, st.player.y - 14, '#eaf6ff', 14, 60);
         addFloater(st, st.player.x, st.player.y - 44, 'Featherfall Charm — movement +10%', '#eaf6ff');
         SFX.shard();
@@ -1219,6 +2070,7 @@ function talkAurelia(s) {
     }
     return;
   }
+  if (learnProfScene(s, 'fisher')) return;
   if (devotedScene(s, 'aurelia')) return;
   if (giftScene(s, 'aurelia')) return;
   if (npcGiftScene(s, 'aurelia')) return;
@@ -1249,6 +2101,8 @@ function talkFaylith(s) {
         gainAffinity(st, 'faylith', 20);
         awardPoint(st, 'an errand done');
         changeRep(st, { glimmer: 15, umbral: -4 }); // the Glimmer Court rises; the Market, which bottles fireflies, notes it coldly
+        bondEcho(st, 'faylith');
+        shiftRel(st, 'glimmer', 'umbral', -1); // and the web itself remembers the quarrel
         st.inv.moonpetal++;
         burst(st, st.player.x, st.player.y - 14, '#f7c8e8', 14, 60);
         addFloater(st, st.player.x, st.player.y - 44, 'Glimmerdust — lantern +10%, and the wild things keep their calm · +1 Moonpetal', '#f7c8e8');
@@ -1296,6 +2150,8 @@ function talkKaida(s) {
       gainAffinity(st, 'kaida', 20);
       awardPoint(st, 'an errand done');
       changeRep(st, { emberkin: 15, shrine: -5 }); // the Kin rise; the Shrine, which has never forgiven fire, notes it
+      bondEcho(st, 'kaida');
+      shiftRel(st, 'shrine', 'emberkin', -1); // frost and fire, one step colder in the web
       st.inv.roast++;
       burst(st, st.player.x, st.player.y - 14, '#ff9a5c', 14, 60);
       addFloater(st, st.player.x, st.player.y - 44, 'Dragonscale — your fire bites +20%, the Hulk’s slam lands softer · +1 Roast', '#ffb98a');
@@ -1304,6 +2160,7 @@ function talkKaida(s) {
     });
     return;
   }
+  if (learnProfScene(s, 'engineer')) return;
   if (devotedScene(s, 'kaida')) return;
   if (giftScene(s, 'kaida')) return;
   if (npcGiftScene(s, 'kaida')) return;
@@ -1337,12 +2194,16 @@ function convertLost(s, lo) {
     id: def.id, def, color: def.color, state: 'ally',
     x: lo.x, y: lo.y, vx: 0, vy: 0, atkCd: 1.4,
     phase: lo.phase, dir: lo.dir, flash: 0,
+    level: 1, xp: 0, // her own road of growth begins at the keeper's side (part 4)
   });
   s.lostActive = null;
   burst(s, lo.x, lo.y - 10, def.color, 18, 80);
   burst(s, lo.x, lo.y - 10, '#ffe9a8', 10, 60);
   addFloater(s, lo.x, lo.y - 54, `${def.name} joins you`, def.color);
   awardPoint(s, 'a soul won over');
+  gainXP(s, XP_GAIN.conversion); // a soul won over is the Hollow's hardest lesson, and pays like it
+  unlockAttune(s, 'earth'); // a fate decided: the Hollow notices, either way it falls
+  if (LOST_ONES.every((d) => s.lostState[d.id] !== 'waiting')) unlockAttune(s, 'dark'); // all three fates written: the dark itself answers
   // and a won-over soul does not come empty-handed: each carries an arm of
   // her old hunting life, and lays it — a little sheepishly — at your feet
   const giftArm = def.id === 'mireille' ? 'crimson-bow' : def.id === 'nerissa' ? 'siren-spear' : 'cinder-rod';
@@ -1355,6 +2216,13 @@ function convertLost(s, lo) {
   if (def.id === 'nerissa') changeRep(s, { altar: 8, shrine: 4, umbral: -4, glimmer: 3 }); // the Glimmer Court delights in a song set free
   else if (def.id === 'mireille') changeRep(s, { rangers: 6, court: 4, altar: -3 });
   else changeRep(s, { court: 5, umbral: 5, altar: -4, shrine: -4, emberkin: 5 }); // lilith — and the Ember Kin approve of a fire-sister won over
+  // the web moves with her fate: her bonds warm, and the factions her
+  // freedom touches draw a step closer in their own account
+  lostBondShift(s, def.id, true);
+  if (def.id === 'nerissa') shiftRel(s, 'altar', 'glimmer', 1);
+  else if (def.id === 'mireille') shiftRel(s, 'rangers', 'court', 1);
+  else shiftRel(s, 'umbral', 'emberkin', 1);
+  if (LOST_ONES.every((d) => s.lostState[d.id] === 'converted')) unlockFeat(s, 'peacemaker'); // all three souls won over: the Hollow keeps the count
   SFX.shard();
   pipCelebrate(s);
 }
@@ -1371,6 +2239,10 @@ function banishLost(s) {
   if (lo.def.id === 'nerissa') changeRep(s, { altar: -10, shrine: -5, wilds: -4 });
   else if (lo.def.id === 'mireille') changeRep(s, { rangers: -8, court: -5, wilds: -4 });
   else changeRep(s, { umbral: -6, court: -4, wilds: -4 }); // lilith
+  lostBondShift(s, lo.def.id, false); // her friends grieve it, and say so
+  unlockFeat(s, 'banisher');
+  unlockAttune(s, 'earth'); // a fate decided: the Hollow notices, either way it falls
+  if (LOST_ONES.every((d) => s.lostState[d.id] !== 'waiting')) unlockAttune(s, 'dark'); // all three fates written: the dark itself answers
   s.lostActive = null;
   SFX.death();
 }
@@ -1409,6 +2281,7 @@ function damageLost(s, dmg) {
 
 function startTalk(s, near) {
   const kind = near.kind;
+  s.trade = null; s.aidOpen = false; // a conversation folds every panel away
   // Diplomacy first: a faction that hates the keeper will not parley at
   // all — no errand, no trade, no warmth, only the refusal.
   if (NPC_SOCIAL[kind] && isHostileTo(s, kind)) {
@@ -1438,7 +2311,9 @@ function startTalk(s, near) {
     const completes = firstRead && s.tabletsRead.filter(Boolean).length === 2;
     if (completes) lines.push('…and the last keeper’s art wakes in your lantern: SURGE.');
     openDialogue(s, 'KEEPER’S TABLET', '#aab0b9', lines, (st) => {
+      const firstEver = firstRead && !st.tabletsRead.some(Boolean); // the first stone the keeper ever reads
       st.tabletsRead[id] = true;
+      if (firstEver) unlockAttune(st, 'water'); // the first Tablet's lesson is the tide's
       if (completes) {
         st.surgeUnlocked = true;
         addFloater(st, st.player.x, st.player.y - 48, 'Lantern Surge learned — Space', '#ffe9a8');
@@ -1708,6 +2583,23 @@ function updatePip(s, dt) {
       life: 0.4, maxLife: 0.4, color: '#cfe89a', size: s.rng.range(1.1, 2),
     });
   }
+  // cultivation's small dividends: a ripened Pip (level 3) gathers the
+  // drifting ember motes now and then and brings them home; at level 5
+  // his glow itself feeds the lantern of a keeper who stands close
+  if ((s.pipLevel || 1) >= 3) {
+    s.pipMoteT = (s.pipMoteT ?? 5) - dt;
+    if (s.pipMoteT <= 0) {
+      s.pipMoteT = 7;
+      if (s.rng.chance(0.55)) {
+        s.ember = Math.min(EMBER_MAX, s.ember + 6);
+        addFloater(s, pip.x, pip.y - 16, '+6 Emberlight — a mote, gathered', '#ffe98a');
+        burst(s, pip.x, pip.y, '#ffe98a', 5, 35);
+      }
+    }
+  }
+  if ((s.pipLevel || 1) >= 5 && dist(pip.x, pip.y, p.x, p.y) < 90) {
+    s.ember = Math.min(EMBER_MAX, s.ember + 2 * dt);
+  }
 }
 
 // ---------------- the Lost Ones ----------------------------------------------
@@ -1868,7 +2760,7 @@ function updateProjectiles(s, dt) {
       }
       let dead = pr.life <= 0 || pr.x < 6 || pr.x > WORLD_W - 6 || pr.y < 6 || pr.y > WORLD_H - 6;
       if (!dead && dist(pr.x, pr.y, p.x, p.y - 4) < 17) {
-        hurtPlayer(s, 6, pr.x - pr.vx * dt, pr.y - pr.vy * dt);
+        hurtPlayer(s, 6, pr.x - pr.vx * dt, pr.y - pr.vy * dt, 0, true); // a shadow bolt: dark, and elemental to the bone
         burst(s, pr.x, pr.y, '#8a7fd6', 8, 55);
         dead = true;
       }
@@ -1896,7 +2788,7 @@ function updateProjectiles(s, dt) {
         }
       }
       if (!dead && dist(pr.x, pr.y, p.x, p.y - 4) < 17) {
-        if (hurtPlayer(s, 6, pr.x - pr.vx * dt, pr.y - pr.vy * dt)) {
+        if (hurtPlayer(s, 6, pr.x - pr.vx * dt, pr.y - pr.vy * dt, 0.5, true)) { // spat gloom seeps: half the armour's answer is no answer to it — and the blow is an elemental one
           s.statuses.gloom = Math.max(s.statuses.gloom, 12); // spat gloom clings like the wraith's touch, briefly
           addFloater(s, p.x, p.y - 54, 'Gloom-Touched — spat upon by the fen', '#b9aef0');
         }
@@ -1916,7 +2808,7 @@ function updateProjectiles(s, dt) {
         if (pr.fuse <= 0) {
           burst(s, pr.x, pr.y, '#f08a3d', 16, 95);
           burst(s, pr.x, pr.y, '#ffd98a', 9, 60);
-          if (dist(p.x, p.y, pr.x, pr.y) < 48) hurtPlayer(s, 8 * (hasTrait(s, 'pyrophile') ? 1.15 : 1), pr.x, pr.y); // a Pyrophile's love of fire is not armour
+          if (dist(p.x, p.y, pr.x, pr.y) < 48) hurtPlayer(s, 8 * (hasTrait(s, 'pyrophile') ? 1.15 : 1), pr.x, pr.y, 0, true); // a Pyrophile's love of fire is not armour — and the bloom is elemental fire
           SFX.boom();
           s.projectiles.splice(i, 1);
         }
@@ -1936,8 +2828,11 @@ function updateAllies(s, dt) {
   s.allies.forEach((a, i) => {
     a.phase += dt;
     if (a.flash > 0) a.flash -= dt;
-    const off = ALLY_OFFSETS[i % ALLY_OFFSETS.length];
-    const tx = p.x + off.x, ty = p.y + off.y + Math.sin(a.phase * 2.1 + i * 1.7) * 3;
+    // borrowed arms hold the keeper's ground, not the keeper's shadow:
+    // they post at the nearest anchor of the territory (see aidPost)
+    const post = a.aid ? aidPost(s) : p;
+    const off = a.aid ? ALLY_OFFSETS[(a.slot || 0) % ALLY_OFFSETS.length] : ALLY_OFFSETS[i % ALLY_OFFSETS.length];
+    const tx = post.x + off.x, ty = post.y + off.y + Math.sin(a.phase * 2.1 + i * 1.7) * 3;
     if (dist(a.x, a.y, tx, ty) > 720) { a.x = tx; a.y = ty; a.vx = 0; a.vy = 0; } // spirits do not run marathons
     a.vx += ((tx - a.x) * 46 - a.vx * 8) * dt;
     a.vy += ((ty - a.y) * 46 - a.vy * 8) * dt;
@@ -1951,11 +2846,31 @@ function updateAllies(s, dt) {
     a.y += a.vy * dt;
     a.dir = p.x >= a.x ? 1 : -1;
     // Nerissa's Siren Voice never entirely leaves her: the dark around
-    // her hums, and slows
+    // her hums, and slows — and a ripened siren (level 3) sings in a
+    // wider ring; at level 5 her nearness itself lifts the gloom's and
+    // the frost's slow gathering off the keeper's skin
     if (a.id === 'nerissa') {
+      const songR = (a.level || 1) >= 3 ? 140 : 95;
       for (const sh of s.shades) {
-        if (dist(a.x, a.y, sh.x, sh.y) < 95) sh.slowT = Math.max(sh.slowT || 0, 0.3);
+        if (dist(a.x, a.y, sh.x, sh.y) < songR) sh.slowT = Math.max(sh.slowT || 0, 0.3);
       }
+      if ((a.level || 1) >= 5 && dist(a.x, a.y, p.x, p.y) < 110) {
+        if (s.statuses.gloom > 0) s.statuses.gloom = Math.max(0, s.statuses.gloom - dt * 1.5);
+        s.chillBuild = Math.max(0, s.chillBuild - dt * 0.25);
+      }
+    }
+    // the Wilds' hedgewitch fights nothing: her work is the keeper
+    // herself, mended a little at a time while she stands close and hurt
+    if (a.healer) {
+      a.healCd = (a.healCd || 0) - dt;
+      if (a.healCd <= 0) {
+        if (p.hp < maxHpOf(s) && dist(a.x, a.y, p.x, p.y) < 170) {
+          p.hp = Math.min(maxHpOf(s), p.hp + 6);
+          burst(s, p.x, p.y - 12, '#7dd87d', 6, 40);
+          a.healCd = 4;
+        } else a.healCd = 0.6;
+      }
+      return;
     }
     a.atkCd -= dt;
     if (a.atkCd <= 0) {
@@ -1968,17 +2883,36 @@ function updateAllies(s, dt) {
         const d = bd || 1;
         // her blood weights her bolts, too — and she throws them in her
         // own element now, priced by the chart like everyone else's. A
-        // Beast-Friend keeper's allies strike harder beside her.
-        let pw = 0.5 * (race.allyPower || 1);
+        // Beast-Friend keeper's allies strike harder beside her. Borrowed
+        // arms carry the strength their faction sent (see callAid).
+        let pw = a.aid ? a.power : 0.5 * (race.allyPower || 1);
+        // cultivation: a won-over soul's bolts bite 8% deeper a level and
+        // come a breath quicker (3% a level) — borrowed arms do not grow
+        if (!a.aid) {
+          pw *= Math.pow(1.08, (a.level || 1) - 1);
+        }
+        if (s.structures.some((st) => st.kind === 'feast' && dist(a.x, a.y, st.x, st.y) < 95)) pw *= 1.2; // fed at the keeper's table, an ally strikes like it
         if (hasTrait(s, 'beastfriend')) pw *= 1.1;
+        if (s.bellBuffT > 0) pw *= 1.5; // the bell has rung: for six heartbeats, every won-over arm swings with conviction
         if (a.id === 'lilith' && (HOSTILE_ELEMENTS[best.kind] || 'dark') !== 'fire') pw *= 1.2; // her Pyrophile blood: fire delights in what is not fire
-        s.bolts.push({
-          x: a.x + a.dir * 10, y: a.y - 12,
-          vx: ((best.x - a.x) / d) * 470, vy: ((best.y - 4 - a.y) / d) * 470,
-          life: 0.7, ally: true, power: pw, elem: LOST_ELEMENTS[a.id] || 'light',
-        });
+        const throwBolt = (angOff) => {
+          const ca = Math.cos(angOff), sa = Math.sin(angOff);
+          const ux = (best.x - a.x) / d, uy = (best.y - 4 - a.y) / d;
+          s.bolts.push({
+            x: a.x + a.dir * 10, y: a.y - 12,
+            vx: (ux * ca - uy * sa) * 470, vy: (ux * sa + uy * ca) * 470,
+            life: 0.7, ally: true, power: pw, elem: a.elem || LOST_ELEMENTS[a.id] || 'light',
+            owner: a.aid ? null : a, // whose hand threw it — killHostile pays her the kill
+          });
+        };
+        throwBolt(0);
+        // Mireille, ripened (level 3): now and then a second bolt flies
+        // where one did, a hand's breadth off the first
+        if (!a.aid && a.id === 'mireille' && (a.level || 1) >= 3 && s.rng.chance(0.3)) throwBolt(0.16);
         SFX.bolt();
-        a.atkCd = a.id === 'mireille' ? 2.1 : 2.8; // the Blood Hunter's cadence: a third again as often
+        a.atkCd = (a.cadence || (a.id === 'mireille' ? 2.1 : 2.8))
+          * (a.aid ? 1 : Math.pow(0.97, (a.level || 1) - 1))
+          * (s.bellBuffT > 0 ? 0.6 : 1); // the Blood Hunter's cadence: a third again as often — and the bell shortens everyone's
       } else a.atkCd = 0.4;
     }
   });
@@ -2008,12 +2942,13 @@ function castBolt(s) {
   let vx, vy;
   if (best) { const d = bd || 1; vx = (best.x - p.x) / d; vy = (best.y - p.y) / d; }
   else { vx = p.dir; vy = -0.06; }
-  // the Bolt flies with the temper of the arm in hand: it wears the equipped
-  // weapon's element, and a Pyromancer's (or a Templar's) light flies harder
-  const wg = s.gear && GEAR[s.gear.weapon];
+  // the Bolt flies in the keeper's ATTUNED element now — the gift is the
+  // keeper's, not the arm's (part 4) — and a Pyromancer's (or a Templar's)
+  // light flies harder, deepened further by Spirit
   s.bolts.push({
     x: p.x + p.dir * 13, y: p.y - 6, vx: vx * 470, vy: vy * 470, life: 0.85,
-    elem: wg ? wg.elem : 'fire', power: clsOf(s) ? clsOf(s).bolt : 1,
+    elem: s.attune || 'fire',
+    power: (clsOf(s) ? clsOf(s).bolt : 1) * (1 + Math.max(0, ((s.attrs && s.attrs.spirit) || 5) - 5) * 0.02),
   });
   burst(s, p.x + p.dir * 13, p.y - 6, '#ffd98a', 4, 40);
   SFX.bolt();
@@ -2036,12 +2971,31 @@ function updateBolts(s, dt) {
       for (const sh of s.shades) {
         if (dist(b.x, b.y, sh.x, sh.y - 4) < 25) {
           const wasAlive = sh.hp > 0;
+          if (b.flat !== undefined) {
+            // a sentry ballista's bolt: no one's temper in it, just weight —
+            // a flat bite priced by the element chart, a gentler shove, and
+            // no kill ever counted to the keeper's Sylvaris ledger (it flies
+            // with ally: true, so a Lost One is never its business either)
+            sh.hp -= b.flat * elementMul(b.elem, hostileElem(sh));
+            sh.lastHitBy = null; // the keeper's engine: the kill is the keeper's
+            sh.flash = 0.18;
+            const kl = Math.hypot(b.vx, b.vy) || 1;
+            sh.x += (b.vx / kl) * 10;
+            sh.y += (b.vy / kl) * 10;
+            burst(s, b.x, b.y, '#d8c9a8', 7, 55);
+            SFX.mine();
+            dead = true;
+            break;
+          }
           if (b.wtype) {
             // a weapon's shot — a bow's arrow, a staff's thrown element —
             // lands for its flat weight, priced by the element's opinion,
             // and teaches the hands that threw it
             const r = rollWeaponHit(s, b.wdmg * elementMul(b.welem, hostileElem(sh)), b.welem, sh.x, sh.y);
             sh.hp -= r.dmg;
+            // the attunement rides a thrown blow exactly as it rides a swung one
+            sh.hp -= b.wdmg * 0.12 * elementMul(s.attune || 'fire', hostileElem(sh));
+            sh.lastHitBy = null;
             if (r.crit) addFloater(s, sh.x, sh.y - 40, 'CRIT', '#ffd23d');
             if (wasAlive) gainProf(s, b.wtype, 1.2);
           } else {
@@ -2054,7 +3008,35 @@ function updateBolts(s, dt) {
             const frac = sh.kind === 'hulk' ? 34 / sh.maxHp
               : sh.kind === 'stalker' || sh.kind === 'wraith' ? 1
               : sh.kind === 'lurker' ? 0.25 : 0.5;
-            sh.hp -= sh.maxHp * frac * (b.power ?? 1) * (b.elem ? elementMul(b.elem, hostileElem(sh)) : 1);
+            let dealt = sh.maxHp * frac * (b.power ?? 1) * (b.elem ? elementMul(b.elem, hostileElem(sh)) : 1);
+            // whose hand threw it: killHostile pays the experience to the
+            // hand that landed the last blow (an ally object, or no one —
+            // the keeper and their engines alike)
+            sh.lastHitBy = b.owner || null;
+            // Mireille, ripened (ally level 5): a share of her hits are
+            // crits, and a Blood Hunter's crit bites half again as deep
+            if (b.owner && b.owner.id === 'mireille' && (b.owner.level || 1) >= 5 && s.rng.chance(0.25)) {
+              dealt *= 1.6;
+              addFloater(s, sh.x, sh.y - 44, 'CRIT', '#e0564b');
+            }
+            sh.hp -= dealt;
+            // Lilith, ripened: her fire splashes to a neighbour (level 3)
+            // and lingers as a burn (level 5) — her milestones, honestly
+            // wired into the bolt she threw
+            if (b.owner && b.owner.id === 'lilith') {
+              if ((b.owner.level || 1) >= 5) { sh.burnT = 3; sh.burnBy = b.owner; }
+              if ((b.owner.level || 1) >= 3) {
+                for (const other of s.shades) {
+                  if (other === sh || other.hp <= 0) continue;
+                  if (dist(sh.x, sh.y, other.x, other.y) < 64) {
+                    other.hp -= 8 * elementMul('fire', hostileElem(other));
+                    other.flash = 0.18;
+                    burst(s, other.x, other.y - 6, '#f08a3d', 4, 40);
+                    break; // one neighbour, no more: a splash, not a wave
+                  }
+                }
+              }
+            }
             // Sylvaris counts the keeper's own Ember Bolt kills — hers
             // alone, not an ally's, not a weapon's, and never a thing the
             // light was already finishing.
@@ -2159,6 +3141,7 @@ function applyClassChange(s, type) {
   const p = s.player;
   const share = p.hp / Math.max(1, maxHpOf(s));
   s.cls = target.id;
+  syncRelics(s); // the Dawnkeeper's Arm reshapes itself to the new calling without being asked
   p.hp = Math.max(1, Math.round(maxHpOf(s) * share));
   s.pendingChoice = null;
   announce(s, `A new path — you walk as a ${target.name} now`);
@@ -2195,12 +3178,15 @@ function weaponBaseDamage(s) {
   }
   if (g.elem === 'lightning' && hasTrait(s, 'stormtouched')) d *= 1.1; // the storm answers its own
   if (hasTrait(s, 'kindheart')) d *= 0.95; // a Kind Heart pulls its blows, a little
+  if (s.firedT > 0) d *= 1.12; // Fired Up: a spiced roast argues through the arms for a while
+  if (s.feastT > 0) d *= 1.15; // fed at the keeper's own table, the arms argue harder still
   if (hasTrait(s, 'lonewolf')) {
     const p = s.player;
     const company = s.allies.some((a) => dist(a.x, a.y, p.x, p.y) < 220)
       || (s.pip && dist(s.pip.x, s.pip.y, p.x, p.y) < 220);
     d *= company ? 0.95 : 1.12; // the Lone Wolf strikes truest alone
   }
+  d *= 1 + Math.max(0, ((s.attrs && s.attrs.might) || 5) - 5) * 0.02; // Might: two percent a point, on every arm alike
   return d;
 }
 
@@ -2217,6 +3203,11 @@ function hitShadeWithWeapon(s, sh, base, elem, type) {
   const wasAlive = sh.hp > 0;
   const r = rollWeaponHit(s, base * elementMul(elem, hostileElem(sh)), elem, sh.x, sh.y);
   sh.hp -= r.dmg;
+  // the attunement rides the blow: an eighth of the hit, priced a second
+  // time in the attuned element's opinion of the target — the keeper's
+  // unique gift, folded into every arm they swing
+  sh.hp -= base * 0.12 * elementMul(s.attune || 'fire', hostileElem(sh));
+  sh.lastHitBy = null; // the keeper's own hand: the kill, if it comes, is the keeper's
   sh.flash = 0.18;
   const kl = Math.hypot(sh.x - s.player.x, sh.y - s.player.y) || 1;
   sh.x += ((sh.x - s.player.x) / kl) * 16;
@@ -2309,7 +3300,12 @@ function castSkill(s, id) {
   const p = s.player;
   const col = ELEMENT_COLORS[def.elem];
   const hurtShade = (sh, base) => {
-    sh.hp -= base * elementMul(def.elem, hostileElem(sh));
+    // a skill keeps its own element — but burns 15% hotter when the
+    // keeper's attunement agrees with it, and Spirit deepens every art
+    const attuneMul = (s.attune || 'fire') === def.elem ? 1.15 : 1;
+    const spiritMul = 1 + Math.max(0, ((s.attrs && s.attrs.spirit) || 5) - 5) * 0.02;
+    sh.hp -= base * elementMul(def.elem, hostileElem(sh)) * attuneMul * spiritMul;
+    sh.lastHitBy = null; // the keeper's own art: the kill is the keeper's
     sh.flash = 0.18;
   };
   if (id === 'flamewave') {
@@ -2408,25 +3404,51 @@ function bestAim(s, fallback) {
 }
 
 // ---------------- the campfire forge ---------------------------------------------------
-// G at a campfire's side opens the forge: two pages of arms, armour and
-// charms, priced in wood and stone, worked with the number keys. What is
-// already yours is struck through; what you cannot pay for stays cold.
+// G at a campfire's side opens the forge: three pages now — two of arms,
+// armour and charms, priced in wood and stone, and a third of the keeper's
+// small kit, priced in whatever the Hollow provides. All worked with the
+// number keys. What is already yours is struck through; what you cannot pay
+// for stays cold. A workshop standing in the claim takes a quarter off every
+// forge price, rounded down — the keeper's favour, kept in the rounding.
 function forgeItem(s, page, idx) {
   const id = (FORGE_PAGES[page] || [])[idx];
   if (!id) return;
   const g = GEAR[id];
   if (s.gear.owned[id]) { addFloater(s, s.player.x, s.player.y - 46, 'Already yours', '#b9c4de'); return; }
   if (!g.cost) return;
-  if (s.inv.wood < g.cost.wood || s.inv.stone < g.cost.stone) {
+  const disc = workshopActive(s) ? 0.75 : 1;
+  const cost = { wood: Math.floor(g.cost.wood * disc), stone: Math.floor(g.cost.stone * disc) };
+  if (s.inv.wood < cost.wood || s.inv.stone < cost.stone) {
     addFloater(s, s.player.x, s.player.y - 46, 'The forge wants more than that', '#e8a3a3');
     SFX.hurt();
     return;
   }
-  s.inv.wood -= g.cost.wood;
-  s.inv.stone -= g.cost.stone;
+  s.inv.wood -= cost.wood;
+  s.inv.stone -= cost.stone;
   s.gear.owned[id] = true;
+  gainXP(s, XP_GAIN.make); // the forge teaches, a little, every time
   addFloater(s, s.player.x, s.player.y - 46, `Forged — ${g.name}`, '#ffd98a');
   burst(s, s.player.x, s.player.y - 10, '#ffd98a', 12, 60);
+  SFX.build();
+}
+
+// The kit page: not gear but goods — bandages, draughts, oil and the like,
+// spent from the same pack the gathering fills. One press, one made thing.
+function craftItem(s, idx) {
+  const c = CRAFTS[idx];
+  if (!c) return;
+  for (const [k, v] of Object.entries(c.cost)) {
+    if ((s.inv[k] || 0) < v) {
+      addFloater(s, s.player.x, s.player.y - 46, 'The kit wants more than that', '#e8a3a3');
+      SFX.hurt();
+      return;
+    }
+  }
+  for (const [k, v] of Object.entries(c.cost)) s.inv[k] -= v;
+  s.inv[c.id]++;
+  gainXP(s, XP_GAIN.make); // the kit teaches, a little, every time
+  addFloater(s, s.player.x, s.player.y - 46, `Made — ${c.name}`, '#ffd98a');
+  burst(s, s.player.x, s.player.y - 10, '#c9e8c0', 10, 55);
   SFX.build();
 }
 
@@ -2436,26 +3458,44 @@ function forgeItem(s, page, idx) {
 // still comes, but it must come from outside the claim, make for its heart,
 // and chew through whatever the keeper has built in its way. Works have
 // strength of their own now, and what the night has bitten, wood can mend.
-const TERRITORY_ANCHORS = new Set(['campfire', 'shelter', 'brazier']);
-const SOLID_STRUCTS = new Set(['campfire', 'shelter', 'torch', 'wall', 'brazier']); // spike traps are walked over, by design
-const STRUCT_LABELS = { campfire: 'Campfire', shelter: 'Shelter', torch: 'Torch', wall: 'Wall', brazier: 'Sentry brazier', spikes: 'Spike trap' };
+const TERRITORY_ANCHORS = new Set(['campfire', 'shelter', 'brazier', 'tower']);
+const SOLID_STRUCTS = new Set(['campfire', 'shelter', 'torch', 'wall', 'brazier', 'tower', 'granary', 'workshop', 'infirmary', 'totem', 'ballista', 'bell']); // spike traps and ditches are walked over, by design
+const STRUCT_LABELS = {
+  campfire: 'Campfire', shelter: 'Shelter', torch: 'Torch', wall: 'Wall', brazier: 'Sentry brazier', spikes: 'Spike trap',
+  tower: 'Watchtower', granary: 'Granary', workshop: 'Workshop', infirmary: 'Infirmary', totem: 'Ward totem',
+  ballista: 'Sentry ballista', bell: 'Alarm bell', ditch: 'Spike ditch', garden: 'Garden plot', feast: 'Keeper’s feast',
+};
 const structMaxHp = (kind) => STRUCT_HP[kind] || 60;
+// How far a work's claim reaches: a hearth's full circle, a watchtower's
+// lesser one — it sees far, but it does not warm.
+const anchorR = (st) => (st.kind === 'tower' ? TOWER_TERRITORY_R : TERRITORY_R);
 
 function ensureStruct(st) {
   if (st.hp === undefined) { st.maxHp = structMaxHp(st.kind); st.hp = st.maxHp; }
   if (st.kind === 'spikes' && st.charges === undefined) { st.charges = SPIKE_CHARGES; st.hitCd = 0; }
+  if (st.kind === 'ditch' && st.charges === undefined) { st.charges = DITCH_CHARGES; st.hitCd = 0; }
+  if (st.kind === 'ballista' && st.fireCd === undefined) st.fireCd = 0;
 }
 
 function inTerritory(s, x, y) {
   for (const st of s.structures) {
-    if (TERRITORY_ANCHORS.has(st.kind) && dist(x, y, st.x, st.y) < TERRITORY_R) return true;
+    if (TERRITORY_ANCHORS.has(st.kind) && dist(x, y, st.x, st.y) < anchorR(st)) return true;
   }
   return false;
 }
 
+// The claim's working buildings, read by the systems they serve: a granary
+// or a workshop only does its work while it itself stands inside the claim
+// — a granary alone in the wild is just a shed with ambitions.
+const granaryActive = (s) => s.structures.some((st) => st.kind === 'granary' && inTerritory(s, st.x, st.y));
+const workshopActive = (s) => s.structures.some((st) => st.kind === 'workshop' && inTerritory(s, st.x, st.y));
+// While a granary stands in the claim, what food gives, lasts: every timed
+// blessing off the plate runs half again as long.
+const foodBuffMul = (s) => (granaryActive(s) ? 1.5 : 1);
+
 function damageStructure(s, st, dmg) {
   ensureStruct(st);
-  if (st.kind === 'spikes') return; // nothing hunts a trap; it spends itself
+  if (st.kind === 'spikes' || st.kind === 'ditch') return; // nothing hunts a trap; it spends itself
   st.hp -= dmg;
   burst(s, st.x, st.y - 6, '#a9805a', 3, 40);
   if (st.hp <= 0) {
@@ -2507,30 +3547,134 @@ function hostileAttackStruct(s, sh, st, dt) {
 
 // Spike traps keep their own counsel: what walks over them, bleeds — once
 // per bite, six bites a setting, and then they are only sticks in the dirt
-// until the keeper re-arms them (see doRepair).
+// until the keeper re-arms them (see doRepair). Their newer kin keep theirs
+// the same way, each after its own fashion: the ditch grinds slowly, the
+// ballista shoots, the bell speaks once a night, and the totem argues with
+// the Dark-born merely by standing there.
 function updateStructures(s, dt) {
   for (const st of s.structures) {
     ensureStruct(st);
-    if (st.kind !== 'spikes') continue;
-    if (st.hitCd > 0) st.hitCd -= dt;
-    if (st.charges <= 0 || st.hitCd > 0) continue;
-    for (const sh of s.shades) {
-      if (sh.kind === 'stinger' && sh.state === 'buried') continue; // under the sand is under the spikes
-      if (dist(sh.x, sh.y, st.x, st.y) < 19 + (sh.kind === 'hulk' ? 14 : 0)) {
-        sh.hp -= SPIKE_DAMAGE;
-        sh.flash = 0.18;
+    if (st.kind === 'spikes') {
+      if (st.hitCd > 0) st.hitCd -= dt;
+      if (st.charges <= 0 || st.hitCd > 0) continue;
+      for (const sh of s.shades) {
+        if (sh.kind === 'stinger' && sh.state === 'buried') continue; // under the sand is under the spikes
+        if (dist(sh.x, sh.y, st.x, st.y) < 19 + (sh.kind === 'hulk' ? 14 : 0)) {
+          sh.hp -= SPIKE_DAMAGE;
+          sh.flash = 0.18;
+          st.charges--;
+          st.hitCd = 0.55;
+          burst(s, sh.x, sh.y - 4, '#c8ccd4', 7, 55);
+          burst(s, sh.x, sh.y - 4, '#8a2f2a', 4, 40);
+          SFX.mine();
+          break;
+        }
+      }
+    } else if (st.kind === 'ditch') {
+      // the spike ditch: no single bite worth naming — a grinding. Every
+      // half-second it costs everything standing in it a little blood and
+      // most of its stride, and spends one of its fourteen settings.
+      if (st.hitCd > 0) st.hitCd -= dt;
+      if (st.charges <= 0 || st.hitCd > 0) continue;
+      let ground = false;
+      for (const sh of s.shades) {
+        if (sh.kind === 'stinger' && sh.state === 'buried') continue;
+        if (dist(sh.x, sh.y, st.x, st.y) < 24 + (sh.kind === 'hulk' ? 14 : 0)) {
+          sh.hp -= DITCH_DAMAGE;
+          sh.flash = Math.max(sh.flash || 0, 0.1);
+          sh.ditchT = 0.6; // the ditch holds the ankle a breath past the crossing
+          ground = true;
+        }
+      }
+      if (ground) {
         st.charges--;
-        st.hitCd = 0.55;
-        burst(s, sh.x, sh.y - 4, '#c8ccd4', 7, 55);
-        burst(s, sh.x, sh.y - 4, '#8a2f2a', 4, 40);
+        st.hitCd = 0.5;
+        burst(s, st.x, st.y - 2, '#8a2f2a', 4, 36);
         SFX.mine();
-        break;
+      }
+    } else if (st.kind === 'ballista') {
+      // the sentry ballista works the night shift: a real bolt down the
+      // existing pipeline (see updateBolts' flat branch), at the nearest
+      // hunter inside 240 — never at what hides under sand, and never by day
+      st.fireCd -= dt;
+      if (!isNight(s) || st.fireCd > 0) continue;
+      let best = null, bd = 240;
+      for (const sh of s.shades) {
+        if (sh.kind === 'stinger' && sh.state === 'buried') continue;
+        const d = dist(st.x, st.y, sh.x, sh.y);
+        if (d < bd) { bd = d; best = sh; }
+      }
+      if (best) {
+        const d = bd || 1;
+        const eng3 = profRank(s, 'engineer') >= 3; // an Engineer's ballistas: quicker, and heavier in the bolt
+        s.bolts.push({
+          x: st.x, y: st.y - 26,
+          vx: ((best.x - st.x) / d) * 520, vy: ((best.y - 4 - st.y) / d) * 520,
+          life: d / 520 + 0.06, ally: true, flat: eng3 ? 32 : 24, elem: 'earth',
+        });
+        st.fireCd = eng3 ? 1.1 : 1.6;
+        burst(s, st.x, st.y - 26, '#d8c9a8', 4, 40);
+        SFX.bolt();
+      } else st.fireCd = 0.3; // nothing to shoot at: it asks again soon
+    } else if (st.kind === 'bell') {
+      // the alarm bell keeps one word a night: the first hunter across the
+      // claim's edge after dark spends it — a ring, an announcement, and
+      // six heartbeats of readiness in every won-over arm (and Pip's light)
+      if (!isNight(s) || st.rungDay === s.day) continue;
+      for (const sh of s.shades) {
+        if (inTerritory(s, sh.x, sh.y)) {
+          st.rungDay = s.day;
+          s.bellBuffT = 6;
+          announce(s, 'The alarm bell rings — the Hollow wakes to arms!');
+          burst(s, st.x, st.y - 20, '#ffe98a', 12, 55);
+          SFX.bell();
+          break;
+        }
+      }
+    } else if (st.kind === 'totem') {
+      // the ward totem: the Dark-born inside its reach walk slower by two
+      // fifths and burn, gently, the whole time — a candle's argument,
+      // made in carved wood. It asks nothing and spends nothing. An
+      // Engineer's totems (rank III) reach farther and burn deeper.
+      const eng3 = profRank(s, 'engineer') >= 3;
+      for (const sh of s.shades) {
+        if (hostileElem(sh) !== 'dark') continue;
+        if (dist(sh.x, sh.y, st.x, st.y) < (eng3 ? 165 : 130)) {
+          sh.wardT = 0.3; // refreshed while it stands in the ward; slowMul reads it
+          sh.hp -= (eng3 ? 4 : 3) * dt;
+          sh.flash = Math.max(sh.flash || 0, 0.05);
+        }
+      }
+    } else if (st.kind === 'garden') {
+      // the garden plot: inside the claim, it raises a crop in its own
+      // time — a fen cap, then berries, then a cap again — and waits,
+      // patient as gardens are, for the keeper's hand (see harvestGarden)
+      if (!st.crop && inTerritory(s, st.x, st.y)) {
+        st.growT = (st.growT === undefined ? GARDEN_GROW : st.growT) - dt;
+        if (st.growT <= 0) {
+          st.crop = st.nextCrop || 'mushroom';
+          st.nextCrop = st.crop === 'mushroom' ? 'berry' : 'mushroom';
+          burst(s, st.x, st.y - 4, st.crop === 'mushroom' ? '#7fe8c8' : '#f3a0a8', 5, 34);
+        }
+      }
+    } else if (st.kind === 'feast') {
+      // the Keeper's Feast: while it stands, whoever of the keeper's
+      // company comes near eats — the keeper's own blessing rides on
+      // feastT; the allies' share is read where their bolts are priced
+      st.serveT = (st.serveT === undefined ? 150 : st.serveT) - dt;
+      if (dist(s.player.x, s.player.y, st.x, st.y) < 95) s.feastT = Math.max(s.feastT, 2);
+      if (st.serveT <= 0) {
+        st.gone = true;
+        addFloater(s, st.x, st.y - 34, 'The feast is eaten — the table is bare', '#cbb98a');
       }
     }
   }
+  if (s.structures.some((st) => st.gone)) s.structures = s.structures.filter((st) => !st.gone);
 }
 
 // Mend what the night has bitten: one wood, one patch, held E at a time.
+// A workshop standing in the claim halves the price of the mending — every
+// second patch is on the house, and the house remembers whose turn it is.
 function doRepair(s) {
   const st = s.nearStruct;
   if (!st) return;
@@ -2538,18 +3682,26 @@ function doRepair(s) {
   ensureStruct(st);
   p.actCd = 0.34;
   p.dir = st.x >= p.x ? 1 : -1;
-  if (s.inv.wood < 1) {
-    addFloater(s, st.x, st.y - 42, 'Need wood to mend it', '#e8a3a3');
-    return;
+  const housed = workshopActive(s);
+  const free = housed && s.repairCredit;
+  if (!free) {
+    if (s.inv.wood < 1) {
+      addFloater(s, st.x, st.y - 42, 'Need wood to mend it', '#e8a3a3');
+      return;
+    }
+    s.inv.wood--;
   }
-  s.inv.wood--;
-  if (st.kind === 'spikes') {
-    st.charges = Math.min(SPIKE_CHARGES, st.charges + 2);
-    addFloater(s, st.x, st.y - 38, 'Trap re-armed', '#ffe9a8');
+  s.repairCredit = housed ? !s.repairCredit : false;
+  const eng2 = profRank(s, 'engineer') >= 2; // an Engineer's mending restores twice the work
+  if (st.kind === 'spikes' || st.kind === 'ditch') {
+    const cap = st.kind === 'spikes' ? SPIKE_CHARGES : DITCH_CHARGES;
+    st.charges = Math.min(cap, st.charges + (eng2 ? 4 : 2));
+    addFloater(s, st.x, st.y - 38, st.kind === 'spikes' ? 'Trap re-armed' : 'Ditch re-set', '#ffe9a8');
   } else {
-    st.hp = Math.min(st.maxHp, st.hp + 34);
+    st.hp = Math.min(st.maxHp, st.hp + (eng2 ? 68 : 34));
     addFloater(s, st.x, st.y - 42, st.hp >= st.maxHp ? 'Made whole' : 'Mended', '#ffe9a8');
   }
+  gainProfXp(s, 'engineer', 1); // mending is the Engineer's practice
   burst(s, st.x, st.y - 6, '#c9b18a', 6, 45);
   SFX.build();
 }
@@ -2561,6 +3713,14 @@ function greenThumb(s, key, x, y) {
   s.inv[key]++;
   if (s.stats[key] !== undefined) s.stats[key]++;
   addFloater(s, x, y - 70, '+1 more — Green Thumb', '#a8d86a');
+}
+// A Herbalist of the first rank reads the Hollow the way Moss reads a
+// book: one time in three, there is one more where the eye expected none.
+function herbalBonus(s, key, x, y) {
+  if (profRank(s, 'herbalist') < 1 || !s.rng.chance(0.35)) return;
+  s.inv[key]++;
+  if (s.stats[key] !== undefined) s.stats[key]++;
+  addFloater(s, x, y - 84, '+1 more — a Herbalist’s eye', '#a8d86a');
 }
 
 function doGather(s, e) {
@@ -2598,52 +3758,320 @@ function doGather(s, e) {
     e.berries--;
     s.inv.berries++; s.stats.berries++;
     greenThumb(s, 'berries', e.x, e.y);
+    herbalBonus(s, 'berries', e.x, e.y);
+    gainProfXp(s, 'herbalist', 1); // the bush is the Herbalist's practice ground
     burst(s, e.x, e.y - 10, '#d63b47', 5, 44);
     addFloater(s, e.x, e.y - 36, '+1 Berry', '#f3a0a8');
     SFX.pickup();
   }
 }
 
-function tryEatOrCook(s) {
+// ---------------- the cook-fire & the table -----------------------------------
+// F at a campfire opens the pot (see the input wiring in update): a number
+// chooses a recipe, the ingredients leave the pack, and the dish arrives.
+// A granary standing in the claim makes the fire generous — half the time,
+// the pot yields a second helping of whatever was cooked.
+function cookRecipe(s, idx) {
+  const r = RECIPES[idx];
+  if (!r) return;
   const p = s.player;
-  if (s.nearFire && s.inv.berries > 0) {
-    s.inv.berries--; s.inv.roast++; s.stats.roast++;
-    addFloater(s, p.x, p.y - 40, '+1 Roast Berry', '#f0b27a');
-    SFX.cook();
+  for (const [k, v] of Object.entries(r.needs)) {
+    if ((s.inv[k] || 0) < v) {
+      addFloater(s, p.x, p.y - 46, 'The pot wants more than that', '#e8a3a3');
+      SFX.hurt();
+      return;
+    }
+  }
+  for (const [k, v] of Object.entries(r.needs)) s.inv[k] -= v;
+  s.cooked[r.id] = true; // the Gourmet's ledger remembers every dish, once cooked
+  gainProfXp(s, 'cook', 1); // the pot is the Cook's practice
+  gainXP(s, XP_GAIN.make); // …and the keeper's own road counts every dish
+  // a Cook of the second rank coaxes the pot, one time in three, into
+  // something finer than the recipe promises — ×1.5 in the eating
+  const fineDish = profRank(s, 'cook') >= 2 && s.rng.chance(0.3);
+  if (fineDish) s.fine[r.gives] = (s.fine[r.gives] || 0) + 1;
+  else s.inv[r.gives]++;
+  if (r.gives === 'roast') s.stats.roast++;
+  let extra = false;
+  if (granaryActive(s) && s.rng.chance(0.5)) { // the granary's second helping, one time in two
+    s.inv[r.gives]++;
+    if (r.gives === 'roast') s.stats.roast++;
+    extra = true;
+  }
+  addFloater(s, p.x, p.y - 40, extra ? `Cooked — ${r.name}, and a second helping`
+    : fineDish ? `Cooked — a Fine ${r.name}!` : `Cooked — ${r.name}`, '#f0b27a');
+  burst(s, p.x, p.y - 8, '#f0b27a', 8, 45);
+  SFX.cook();
+}
+
+// The Cook's third rank, set on the fire like everything else: a Keeper's
+// Feast — a roast, a cake and a pie laid out as one table, placed beside
+// the keeper, from which the keeper and their whole company eat for as
+// long as it stands (see updateStructures' feast branch, buildStatusList).
+function cookFeast(s) {
+  const p = s.player;
+  if (profRank(s, 'cook') < 3) return;
+  if (s.inv.roast < 1 || s.inv.cake < 1 || s.inv.pie < 1) {
+    addFloater(s, p.x, p.y - 46, 'A Feast wants a roast, a cake and a pie', '#e8a3a3');
+    SFX.hurt();
     return;
   }
-  // F eats the best of what's carried, in this order: a roast first, then a
-  // Spice Cake, then a moonpetal (which also mends), then Spirit Tea (a full
-  // belly and thirty swift seconds), then raw berries — they're worth more
-  // cooked, or traded to a certain herbalist — and last of all the Umbral
-  // Draught, which is not food at all but a way of seeing.
-  const kind = s.inv.roast > 0 ? 'roast'
-    : s.inv.cake > 0 ? 'cake'
+  s.inv.roast--; s.inv.cake--; s.inv.pie--;
+  // a place for the table: the first dry pace around the keeper wins
+  let fx = p.x + p.dir * 34, fy = p.y + 8;
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const nx = p.x + Math.cos(a) * 34, ny = p.y + Math.sin(a) * 34;
+    if (!inPond(s.world, nx, ny, 10)) { fx = nx; fy = ny; break; }
+  }
+  s.structures.push({ kind: 'feast', x: fx, y: fy, r: 16, hp: 30, maxHp: 30, serveT: 150 });
+  gainProfXp(s, 'cook', 2);
+  addFloater(s, fx, fy - 40, 'A Keeper’s Feast is laid — eat, all of you', '#f0b27a');
+  burst(s, fx, fy - 6, '#f0b27a', 12, 55);
+  SFX.cook();
+  pipCelebrate(s);
+}
+
+// F anywhere else eats the best of what's carried, in this order: the
+// cooked dishes first (a roast, then its spiced heir, a cake, a pie, a
+// stew, a skewer), then a moonpetal (which also mends), then Spirit Tea (a
+// full belly and thirty swift seconds), the altar's smaller tea, raw
+// berries — worth more cooked, or traded to a certain herbalist — and last
+// of all the Umbral Draught, which is not food at all but a way of seeing.
+// While a granary stands in the claim, every timed blessing off the plate
+// lasts half again as long (foodBuffMul).
+function tryEatOrCook(s) {
+  const p = s.player;
+  // a dish counts whether it sits in the pack plain or Fine (see cookRecipe)
+  const has = (k) => (s.inv[k] || 0) + (s.fine[k] || 0) > 0;
+  const kind = has('roast') ? 'roast'
+    : has('spiced') ? 'spiced'
+    : has('grilled') ? 'grilled'
+    : has('cake') ? 'cake'
+    : has('pie') ? 'pie'
+    : has('herbalstew') ? 'herbalstew'
+    : has('skewer') ? 'skewer'
     : s.inv.moonpetal > 0 ? 'moonpetal'
     : s.inv.tea > 0 ? 'tea'
+    : has('moontea') ? 'moontea'
+    : s.inv.fish > 0 ? 'fish'
     : s.inv.berries > 0 ? 'berry'
     : s.inv.draught > 0 ? 'draught' : null;
   if (!kind) return;
-  if (kind === 'roast') s.inv.roast--;
-  else if (kind === 'cake') s.inv.cake--;
-  else if (kind === 'moonpetal') s.inv.moonpetal--;
-  else if (kind === 'tea') s.inv.tea--;
-  else if (kind === 'draught') s.inv.draught--;
-  else s.inv.berries--;
+  // a Fine dish, when the pack holds one, is eaten first — the same dish,
+  // half again the dish (see cookRecipe)
+  let fine = false;
+  if ((s.fine[kind] || 0) > 0) { s.fine[kind]--; fine = true; }
+  else s.inv[kind === 'berry' ? 'berries' : kind]--;
   const f = FOOD[kind];
-  p.hunger = Math.min(100, p.hunger + f.hunger);
-  p.hp = Math.min(maxHpOf(s), p.hp + f.health);
+  // a Cook of the first rank plates blessings that linger: every timed
+  // blessing off the cook-fire runs a quarter longer in their hands
+  const cookMul = profRank(s, 'cook') >= 1
+    && ['skewer', 'herbalstew', 'spiced', 'moontea', 'grilled'].includes(kind) ? 1.25 : 1;
+  const mul = foodBuffMul(s) * cookMul * (fine ? 1.5 : 1);
+  p.hunger = Math.min(100, p.hunger + Math.round(f.hunger * (fine ? 1.5 : 1)));
+  p.hp = Math.min(maxHpOf(s), p.hp + Math.round(f.health * (fine ? 1.5 : 1)));
   if (kind === 'tea') {
-    s.teaT = 30; // the shrine's blessing: light feet for half a minute
+    s.teaT = 30 * mul; // the shrine's blessing: light feet for half a minute
     addFloater(s, p.x, p.y - 40, 'Spirit Tea — swift for 30s', '#dceeff');
   } else if (kind === 'draught') {
-    s.statuses.nightsight = s.devoted.kaelith ? 90 : 60; // a minute of seeing the night as the elves do — ninety heartbeats, at family measure
+    s.statuses.nightsight = (s.devoted.kaelith ? 90 : 60) * mul; // a minute of seeing the night as the elves do — ninety heartbeats, at family measure
     addFloater(s, p.x, p.y - 40, 'Umbral Draught — the dark lifts', '#cfc4ff');
+    SFX.blip();
+  } else if (kind === 'skewer') {
+    s.statuses.nightsight = Math.max(s.statuses.nightsight, 20 * mul); // the fen's own glow, borrowed for twenty heartbeats
+    addFloater(s, p.x, p.y - 40, 'Mushroom Skewer — the fen lights your eyes', '#a8ecd8');
+    SFX.blip();
+  } else if (kind === 'herbalstew') {
+    s.stewWarmT = 30 * mul * (profRank(s, 'herbalist') >= 3 ? 1.5 : 1); // the stew keeps mending after the bowl is empty — half again as long, from a master Herbalist's pot
+    addFloater(s, p.x, p.y - 40, 'Herbal Stew — warmth that lingers', '#b9d189');
+  } else if (kind === 'spiced') {
+    s.firedT = 45 * mul; // spice in the blood: the arms argue harder
+    addFloater(s, p.x, p.y - 40, 'Spiced Roast — Fired Up', '#f0a35e');
+  } else if (kind === 'grilled') {
+    s.tideT = 40 * mul; // Tide-Blessed: while the pond's taste lasts, the fires give half again as much
+    addFloater(s, p.x, p.y - 40, 'Grilled Fish — Tide-Blessed', '#a8d8f0');
+    SFX.blip();
+  } else if (kind === 'fish') {
+    addFloater(s, p.x, p.y - 40, 'Emberfish, raw off the line', '#ffd98a');
+  } else if (kind === 'moontea') {
+    s.ember = Math.min(EMBER_MAX, s.ember + 30); // the petal's light, drunk at once
+    s.moonteaT = 40 * mul; // …and the fires give faster while it lasts
+    addFloater(s, p.x, p.y - 40, 'Moonpetal Tea — the lantern drinks deep', '#d8ccff');
     SFX.blip();
   } else {
     addFloater(s, p.x, p.y - 40, `+${f.hunger} Hunger`, '#ffd98a');
   }
   SFX.eat();
+}
+
+// The fen's mushrooms, gathered by hand: a cluster gives one cap and then
+// wants forty heartbeats to grow its glow back (see the context scan in
+// update, and the dimmed caps in render.js while it regrows).
+function gatherMushroom(s) {
+  const mu = s.nearShroom;
+  if (!mu) return;
+  const p = s.player;
+  p.actCd = 0.3;
+  p.dir = mu.x >= p.x ? 1 : -1;
+  mu.harvested = 40;
+  s.inv.mushroom++;
+  greenThumb(s, 'mushroom', mu.x, mu.y);
+  herbalBonus(s, 'mushroom', mu.x, mu.y);
+  gainProfXp(s, 'herbalist', 1); // the fen is the Herbalist's practice ground
+  burst(s, mu.x, mu.y - 4, '#7fe8c8', 6, 40);
+  addFloater(s, mu.x, mu.y - 30, '+1 Mirefen Mushroom', '#a8ecd8');
+  SFX.pickup();
+}
+
+// The garden plot's harvest: a crop raised inside the claim, taken by
+// hand like everything else the Hollow gives.
+function harvestGarden(s) {
+  const st = s.nearGarden;
+  if (!st || !st.crop) return;
+  const p = s.player;
+  p.actCd = 0.3;
+  p.dir = st.x >= p.x ? 1 : -1;
+  if (st.crop === 'mushroom') {
+    s.inv.mushroom++;
+    addFloater(s, st.x, st.y - 32, '+1 Mirefen Mushroom — from your own plot', '#a8ecd8');
+  } else {
+    s.inv.berries += 2; s.stats.berries += 2;
+    addFloater(s, st.x, st.y - 32, '+2 Berries — from your own plot', '#f3a0a8');
+  }
+  st.crop = null;
+  st.growT = GARDEN_GROW;
+  gainProfXp(s, 'herbalist', 1);
+  burst(s, st.x, st.y - 4, '#a8d86a', 6, 40);
+  SFX.pickup();
+}
+
+// ---------------- the pond's patience: fishing ---------------------------------
+// E at the pond's edge casts a line; a short, still wait later the pond
+// answers — junk, mostly honest fish, and once in a while the silver
+// impossibility the moon planted. All of it priced by the seeded hand,
+// and a Fisher's ranks bend the odds the way ranks bend everything.
+function startFishing(s) {
+  const p = s.player;
+  if (s.fishing || !s.fishSpot) return;
+  s.fishing = { t: 2.4, x: s.fishSpot.x, y: s.fishSpot.y };
+  p.actCd = 0.3;
+  addFloater(s, p.x, p.y - 48, 'The line goes out…', '#a8d8f0');
+  SFX.blip();
+}
+
+function resolveFishing(s) {
+  const f = s.fishing;
+  s.fishing = null;
+  const p = s.player;
+  gainProfXp(s, 'fisher', 1); // the pond teaches by the cast, catch or none
+  gainXP(s, XP_GAIN.make); // …and the keeper's own road counts every cast
+  const r = profRank(s, 'fisher');
+  let junk = 0.35, koi = 0.08;
+  if (r >= 1) { junk = 0.20; koi = 0.13; } // a Fisher's line is refused less
+  const roll = s.rng.next();
+  const caught = roll < koi ? 'moonkoi' : roll < 1 - junk ? 'fish' : null;
+  if (!caught) {
+    addFloater(s, f.x, f.y - 14, 'An old boot. The pond is laughing.', '#b9c4de');
+    SFX.noise(0.12, { gain: 0.07, freq: 700 });
+    return;
+  }
+  s.inv[caught]++;
+  if (caught === 'moonkoi') {
+    addFloater(s, f.x, f.y - 18, 'A MOONKOI — silver, and impossible', '#e8f0ff');
+    burst(s, f.x, f.y - 4, '#dfe9ff', 12, 55);
+    SFX.shard();
+  } else {
+    addFloater(s, f.x, f.y - 18, '+1 Emberfish', '#ffd9a8');
+    burst(s, f.x, f.y - 4, '#f0a35e', 7, 45);
+    SFX.pickup();
+  }
+  if (r >= 2 && s.rng.chance(0.25)) { // one cast in four, the pond pays twice
+    s.inv[caught]++;
+    addFloater(s, p.x, p.y - 62, 'Two at once — a Fisher’s luck', '#a8d8f0');
+  }
+}
+
+// ---------------- the keeper's kit, spent --------------------------------------
+// Six small made things, each with its own key and its own road into the
+// game's systems. None of them works from inside a menu: they are spent
+// standing in the world, like everything else the keeper does.
+
+// H — a bandage: 25 health over 5 seconds, but only while no hunter is
+// within 130 — the mending pauses under pressure and resumes in the quiet.
+function useBandage(s) {
+  if (s.inv.bandage <= 0 || s.bandageT > 0) return;
+  s.inv.bandage--;
+  s.bandageT = 5;
+  addFloater(s, s.player.x, s.player.y - 46, 'Bandaged — keep clear of the dark', '#d8e6c8');
+  SFX.eat();
+}
+
+// N — the antidote: Stung and Gloom washed out at once, and the skin waxed
+// against the rain for a minute (the Drenched status reads statuses.dry).
+function useAntidote(s) {
+  if (s.inv.antidote <= 0) return;
+  s.inv.antidote--;
+  s.statuses.stung = 0;
+  s.statuses.gloom = 0;
+  s.statuses.dry = profRank(s, 'herbalist') >= 3 ? 120 : 60; // a master Herbalist's wax holds twice as long
+  addFloater(s, s.player.x, s.player.y - 46, 'Antidote — venom, gloom and wet, washed away', '#a8ecd8');
+  burst(s, s.player.x, s.player.y - 8, '#7fe8c8', 8, 45);
+  SFX.blip();
+}
+
+// L — lantern oil: the lantern's reach grows by a quarter, and stays grown
+// until the next dawn (oilT is counted down in update; lanternR reads it).
+function useOil(s) {
+  if (s.inv.oil <= 0 || s.oilT > 0) return;
+  s.inv.oil--;
+  s.oilT = ((1.03 - s.tod + 1) % 1) * DAY_LENGTH; // the heartbeats between now and the dawn's first light
+  addFloater(s, s.player.x, s.player.y - 46, 'Lantern Oil — the light burns wider until dawn', '#ffd98a');
+  SFX.blip();
+}
+
+// U — the repair kit: the nearest work that wants mending, made whole at
+// once — full strength, or a trap's full set of teeth — for no wood at all.
+function useKit(s) {
+  if (s.inv.kit <= 0) return;
+  const st = s.nearStruct;
+  if (!st) {
+    if (s.spellCd <= 0) { s.spellCd = 0.9; addFloater(s, s.player.x, s.player.y - 46, 'No work of yours nearby wants mending', '#b9c4de'); }
+    return;
+  }
+  s.inv.kit--;
+  ensureStruct(st);
+  if (st.kind === 'spikes') st.charges = SPIKE_CHARGES;
+  else if (st.kind === 'ditch') st.charges = DITCH_CHARGES;
+  else st.hp = st.maxHp;
+  gainProfXp(s, 'engineer', 1); // a kit well spent is practice too
+  addFloater(s, st.x, st.y - 42, 'Made whole — the kit is spent', '#ffe9a8');
+  burst(s, st.x, st.y - 6, '#c9b18a', 10, 50);
+  SFX.build();
+}
+
+// V — beast bait: thrown a pace ahead of the keeper, and for ten seconds
+// the night would rather eat it (see huntTarget). The Hulk is not fooled,
+// and neither are the Lost — people are not dogs.
+function useBait(s) {
+  if (s.inv.bait <= 0) return;
+  s.inv.bait--;
+  const p = s.player;
+  s.bait = { x: clamp(p.x + p.dir * 46, 20, WORLD_W - 20), y: p.y, t: 10 };
+  addFloater(s, s.bait.x, s.bait.y - 30, 'Beast Bait down — the night sniffs', '#e8a3a3');
+  SFX.pickup();
+}
+
+// O — a ward candle: set at the keeper's feet, a small true light (72) that
+// a plain Shade will not cross — the sentry brazier's argument, pocket-sized.
+// It burns until the dawn takes it (update clears the candles by daylight).
+function useCandle(s) {
+  if (s.inv.candle <= 0) return;
+  s.inv.candle--;
+  const p = s.player;
+  s.candles.push({ x: clamp(p.x + p.dir * 30, 20, WORLD_W - 20), y: p.y + 6 });
+  addFloater(s, p.x, p.y - 46, 'Ward Candle set — the plain dark will not cross', '#ffe9a8');
+  SFX.blip();
 }
 
 // The Sunshard Glass: a piece of the sun itself, and it keeps the sun's
@@ -2658,6 +4086,7 @@ function useSunshard(s) {
     return;
   }
   s.inv.glass--;
+  if (isBloodMoon(s)) unlockFeat(s, 'bloodmoon'); // a dawn called early is still a blood night seen through
   s.day++;
   awardPoint(s, 'a dawn called early');
   s.tod = 0.03;
@@ -2678,6 +4107,7 @@ function ghostAt(s, wx, wy) {
   let valid = dist(s.player.x, s.player.y, wx, wy) <= BUILD_RANGE
     && wx > 40 && wx < WORLD_W - 40 && wy > 40 && wy < WORLD_H - 40
     && !inPond(s.world, wx, wy, 22);
+  if (kind === 'garden' && profRank(s, 'herbalist') < 2) valid = false; // the plot is Moss's teaching, not the build menu's — Herbalist II first
   if (valid) {
     const solids = [...s.structures, ...s.world.trees, ...s.world.rocks, s.world.beacon];
     for (const o of solids) {
@@ -2693,16 +4123,33 @@ function placeStructure(s) {
   const cost = COSTS[g.kind];
   s.inv.wood -= cost.wood;
   s.inv.stone -= cost.stone;
-  const R_BY_KIND = { campfire: 16, torch: 10, shelter: 30, wall: 13, spikes: 12, brazier: 14 };
-  const hpMul = structHpMul(s); // a Wardstone at the belt, a Master Builder's hands: the work stands stronger
+  const R_BY_KIND = {
+    campfire: 16, torch: 10, shelter: 30, wall: 13, spikes: 12, brazier: 14,
+    tower: 16, granary: 18, workshop: 18, infirmary: 18, totem: 10, ballista: 14, bell: 10, ditch: 20, garden: 14,
+  };
+  const hpMul = structHpMul(s) * (profRank(s, 'engineer') >= 1 ? 1.25 : 1); // a Wardstone at the belt, a Master Builder's hands — and an Engineer's own works stand a quarter stronger
   const st = { kind: g.kind, x: g.x, y: g.y, r: R_BY_KIND[g.kind] ?? 16, hp: Math.round(structMaxHp(g.kind) * hpMul), maxHp: Math.round(structMaxHp(g.kind) * hpMul) };
   if (g.kind === 'spikes') { st.charges = SPIKE_CHARGES; st.hitCd = 0; }
+  if (g.kind === 'ditch') { st.charges = DITCH_CHARGES; st.hitCd = 0; }
+  if (g.kind === 'ballista') st.fireCd = 0;
+  if (g.kind === 'garden') { st.crop = null; st.growT = GARDEN_GROW; st.nextCrop = 'mushroom'; }
   s.structures.push(st);
   s.stats.built++;
+  gainProfXp(s, 'engineer', 1); // building is the Engineer's practice
+  gainXP(s, XP_GAIN.make); // …and the keeper's own road counts every raised work
   burst(s, g.x, g.y, '#c9b18a', 12, 70);
   const label = g.kind === 'campfire' ? 'Campfire lit' : g.kind === 'torch' ? 'Torch planted'
     : g.kind === 'wall' ? 'Wall raised' : g.kind === 'spikes' ? 'Spike trap set'
-    : g.kind === 'brazier' ? 'Sentry brazier lit' : 'Shelter raised';
+    : g.kind === 'brazier' ? 'Sentry brazier lit' : g.kind === 'shelter' ? 'Shelter raised'
+    : g.kind === 'tower' ? 'Watchtower raised — the claim reaches a little farther'
+    : g.kind === 'granary' ? 'Granary raised — the claim eats better now'
+    : g.kind === 'workshop' ? 'Workshop raised — the forge and the mending come cheaper'
+    : g.kind === 'infirmary' ? 'Infirmary raised — quiet hands, clean linen'
+    : g.kind === 'totem' ? 'Ward totem planted — the Dark-born will feel it'
+    : g.kind === 'ballista' ? 'Sentry ballista set — it works the night shift'
+    : g.kind === 'bell' ? 'Alarm bell hung — it will speak once a night'
+    : g.kind === 'garden' ? 'Garden plot dug — what the claim feeds, grows'
+    : 'Spike ditch dug — mind your own step less than theirs';
   addFloater(s, g.x, g.y - 44, label, '#ffe9a8');
   SFX.build();
   s.buildMode = null;
@@ -2884,6 +4331,13 @@ function spawnHulk(s) {
 // One road for everything the keeper's side unmakes: the burst, the word,
 // and whatever the thing was carrying. (The caller splices.)
 function killHostile(s, sh) {
+  // experience, paid first: the deed teaches the hand that landed the
+  // last blow — a won-over ally who finished it grows herself; every
+  // other road (the keeper's hand, their arts, their engines) pays the
+  // keeper. Kinds are priced in config's XP_GAIN; the Hulk is a mountain.
+  const xpAmt = XP_GAIN[sh.kind] ?? XP_GAIN.shade;
+  if (sh.lastHitBy && typeof sh.lastHitBy === 'object') gainAllyXp(s, sh.lastHitBy, xpAmt);
+  else gainXP(s, xpAmt);
   if (sh.kind === 'revenant') {
     burst(s, sh.x, sh.y - 8, '#cfe4ff', 14, 65);
     burst(s, sh.x, sh.y - 8, '#7fb2e0', 8, 45);
@@ -2896,8 +4350,15 @@ function killHostile(s, sh) {
     burst(s, sh.x, sh.y - 14, '#3a3f4a', 12, 55);
     SFX.boom();
     awardPoint(s, 'the Hulk felled');
+    s.hulkFelled = true; // the Hollow's talk remembers a fallen mountain (see extraLines)
+    unlockAttune(s, 'lightning'); // the storm the mountain carried, the lantern keeps
+    checkAwaken(s); // …and a fallen mountain is one of Dawnforged's two roads
+    unlockFeat(s, 'dragonslayer');
     if (s.npc.questKaida === 'active') s.npc.questKaida = 'ready'; // Kaida's measure, kept — the tale is the keeper's to carry to her roost now
     dropGear(s, sh.x, sh.y, 'stormbrand'); // the mountain's blade, first of its hoard
+    s.inv.kit++; // …and the tools its last keeper carried, still good
+    s.inv.coins += 6; // …and the small bright currency of the Hollow, hoarded like everything else it owned
+    addFloater(s, sh.x, sh.y - 74, '+1 Repair Kit · +6 Ember Coins — from the Hulk’s hoard', '#ffd9b0');
     if (s.shards < 3) { // it was carrying part of the dawn in its chest
       s.world.shards.push({ x: sh.x, y: sh.y, taken: false, phase: s.rng.range(0, Math.PI * 2) });
       addFloater(s, sh.x, sh.y - 60, 'The Hulk carried an Ember Shard!', '#ffd23d');
@@ -2912,6 +4373,10 @@ function killHostile(s, sh) {
     burst(s, sh.x, sh.y - 4, '#8a5a28', 7, 45);
     addFloater(s, sh.x, sh.y - 30, 'Stinger felled', '#e8d9a8');
     dropGear(s, sh.x, sh.y, 'venomfang'); // its own tail, kept as a dagger
+    if (s.rng.chance(0.5)) { // the venom sac, drawn right, is its own antidote — one time in two
+      s.inv.antidote++;
+      addFloater(s, sh.x, sh.y - 48, '+1 Antidote Draught — drawn from the venom sac', '#a8ecd8');
+    }
   } else if (sh.kind === 'spitter') {
     burst(s, sh.x, sh.y - 6, '#5d7a44', 12, 55);
     burst(s, sh.x, sh.y - 6, '#8fae5c', 7, 40);
@@ -2955,25 +4420,40 @@ function lightPressure(s, sh, lights, dt) {
 
 // The shared melee of the new hunters: hurt the keeper (through the one
 // road everything uses), feel the shove of it, and step back oneself.
-function touchPlayer(s, sh, dmg, extra = null) {
+// `pierce` rides along to hurtPlayer: the share of the armour's
+// turning-aside this particular blow ignores. `elemSrc` rides along too,
+// for the touches that are elements wearing hands (a revenant's chill).
+function touchPlayer(s, sh, dmg, extra = null, pierce = 0, elemSrc = false) {
   const p = s.player;
   if (dist(sh.x, sh.y, p.x, p.y) >= (sh.touchR || 28) || p.invuln > 0) return;
-  if (hurtPlayer(s, dmg, sh.x, sh.y) && extra) extra();
+  if (hurtPlayer(s, dmg, sh.x, sh.y, pierce, elemSrc) && extra) extra();
   const ka = Math.atan2(p.y - sh.y, p.x - sh.x);
   sh.x -= Math.cos(ka) * 30;
   sh.y -= Math.sin(ka) * 30;
 }
 
 // How fast a hunter may move while the keeper's arts hold it: the Frost
-// Snare halves it, the Umbral Grasp ends the question entirely.
-const slowMul = (sh) => (sh.rootT > 0 ? 0 : sh.slowT > 0 ? 0.45 : 1);
+// Snare halves it, the Umbral Grasp ends the question entirely — and the
+// newer works argue too: a ward totem's reach takes two fifths off the
+// Dark-born, and a spike ditch's grip takes nearly two thirds off anyone.
+const slowMul = (sh) => (sh.rootT > 0 ? 0
+  : (sh.slowT > 0 ? 0.45 : 1) * (sh.wardT > 0 ? 0.6 : 1) * (sh.ditchT > 0 ? 0.35 : 1));
+
+// What a hunter is actually walking toward: the keeper — unless the keeper
+// has laid Beast Bait, and the hunter is close enough to the bait to smell
+// it (280), and it is not the Hulk, whom no smell has ever fooled. The Lost
+// Ones are people, and are never asked.
+const huntTarget = (s, sh) => (s.bait && s.bait.t > 0 && sh.kind !== 'hulk'
+  && dist(sh.x, sh.y, s.bait.x, s.bait.y) < 280) ? s.bait : s.player;
 
 function updateRevenant(s, sh, dt, lights) {
   const p = s.player;
   const dP = dist(sh.x, sh.y, p.x, p.y);
+  const tp = huntTarget(s, sh); // the keeper — or the bait, if the smell has it
+  const dT = dist(sh.x, sh.y, tp.x, tp.y);
   const inLight = lightPressure(s, sh, lights, dt);
-  let vx = (p.x - sh.x) / (dP || 1) + (sh.pushX || 0);
-  let vy = (p.y - sh.y) / (dP || 1) + (sh.pushY || 0);
+  let vx = (tp.x - sh.x) / (dT || 1) + (sh.pushX || 0);
+  let vy = (tp.y - sh.y) / (dT || 1) + (sh.pushY || 0);
   let speed = sh.speed * slowMul(sh);
   if (inLight) speed *= 0.5; // the frost walks through light like deep water
   if (s.frostbell && dP < lanternR(s)) speed *= 0.75; // the bell's snow is deeper still
@@ -2986,7 +4466,7 @@ function updateRevenant(s, sh, dt, lights) {
   sh.fade = clamp(sh.hp / sh.maxHp, 0, 1);
   touchPlayer(s, sh, sh.dmg, () => { // a touch of the frost itself
     s.chillBuild = Math.min(1, s.chillBuild + 0.35);
-  });
+  }, 0, true); // the frost's touch is an elemental blow, and the Mantle answers those
 }
 
 function updateStinger(s, sh, dt) {
@@ -3008,8 +4488,10 @@ function updateStinger(s, sh, dt) {
     sh.lungeT -= dt;
     mx = sh.lungeDx; my = sh.lungeDy; speed *= 3.1;
   } else {
-    mx = (p.x - sh.x) / (dP || 1); my = (p.y - sh.y) / (dP || 1);
-    if (dP < 95 && dP > 26 && sh.lungeCd <= 0) {
+    const tp = huntTarget(s, sh); // it lunges at what it hunts: the keeper, or the bait's smell
+    const dT = dist(sh.x, sh.y, tp.x, tp.y);
+    mx = (tp.x - sh.x) / (dT || 1); my = (tp.y - sh.y) / (dT || 1);
+    if (dT < 95 && dT > 26 && sh.lungeCd <= 0) {
       sh.lungeT = 0.3;
       sh.lungeCd = s.rng.range(2.2, 3.4);
       sh.lungeDx = mx; sh.lungeDy = my;
@@ -3021,23 +4503,24 @@ function updateStinger(s, sh, dt) {
   if (blocker) hostileAttackStruct(s, sh, blocker, dt);
   sh.dir = p.x >= sh.x ? 1 : -1;
   sh.fade = clamp(sh.hp / sh.maxHp, 0, 1);
-  touchPlayer(s, sh, sh.dmg, () => { // the tail finds its mark: venom in the stride
+  touchPlayer(s, sh, sh.dmg, () => { // the tail finds its mark: venom in the stride — and venom slips half the armour's answer
     s.statuses.stung = 4 * (hasTrait(s, 'irongut') ? 0.5 : 1); // an Iron Gut sweats it out in half the time
     addFloater(s, p.x, p.y - 54, 'Stung — venom in your stride', '#e8d98a');
-  });
+  }, 0.5);
 }
 
 function updateSpitter(s, sh, dt, lights) {
   const p = s.player;
-  const dP = dist(sh.x, sh.y, p.x, p.y);
+  const tp = huntTarget(s, sh); // it keeps its distance from what it hunts — keeper or bait alike
+  const dP = dist(sh.x, sh.y, tp.x, tp.y);
   lightPressure(s, sh, lights, dt); // the fen's thing minds the light, after its fashion
   let vx = 0, vy = 0;
-  if (dP > 245) { vx = (p.x - sh.x) / (dP || 1); vy = (p.y - sh.y) / (dP || 1); }
-  else if (dP < 175) { vx = (sh.x - p.x) / (dP || 1); vy = (sh.y - p.y) / (dP || 1); }
+  if (dP > 245) { vx = (tp.x - sh.x) / (dP || 1); vy = (tp.y - sh.y) / (dP || 1); }
+  else if (dP < 175) { vx = (sh.x - tp.x) / (dP || 1); vy = (sh.y - tp.y) / (dP || 1); }
   else { // at its favoured range it sidles, slow and sideways, and gathers spit
     const sgn = Math.sin(sh.phase * 0.7) > 0 ? 1 : -1;
-    vx = (-(p.y - sh.y) / (dP || 1)) * sgn * 0.55;
-    vy = ((p.x - sh.x) / (dP || 1)) * sgn * 0.55;
+    vx = (-(tp.y - sh.y) / (dP || 1)) * sgn * 0.55;
+    vy = ((tp.x - sh.x) / (dP || 1)) * sgn * 0.55;
   }
   vx += sh.pushX || 0; vy += sh.pushY || 0;
   const vl = Math.hypot(vx, vy) || 1;
@@ -3052,7 +4535,7 @@ function updateSpitter(s, sh, dt, lights) {
     const d = dP || 1;
     s.projectiles.push({
       kind: 'spit', x: sh.x + sh.dir * 14, y: sh.y - 8,
-      vx: ((p.x - sh.x) / d) * 242, vy: ((p.y - 4 - sh.y) / d) * 242, life: 1.7,
+      vx: ((tp.x - sh.x) / d) * 242, vy: ((tp.y - 4 - sh.y) / d) * 242, life: 1.7,
     });
     burst(s, sh.x + sh.dir * 14, sh.y - 8, '#8fae5c', 4, 34);
     SFX.noise(0.09, { gain: 0.06, freq: 640 });
@@ -3073,7 +4556,7 @@ function updateHulk(s, sh, dt) {
       SFX.boom();
       // the dragonborn's regard turns the mountain's own fire aside — and
       // a Pyrophile keeper, loving fire, stands a little too close to it
-      if (dist(p.x, p.y, sh.x, sh.y) < 125) hurtPlayer(s, 22 * (s.dscale ? 0.7 : 1) * (hasTrait(s, 'pyrophile') ? 1.15 : 1), sh.x, sh.y);
+      if (dist(p.x, p.y, sh.x, sh.y) < 125) hurtPlayer(s, 22 * (s.dscale ? 0.7 : 1) * (hasTrait(s, 'pyrophile') ? 1.15 : 1), sh.x, sh.y, 0.25, true); // a mountain lands through a quarter of any armour — and its fire is an elemental blow
       for (const st of [...s.structures]) { // the slam does not distinguish keeper from carpentry
         if (dist(st.x, st.y, sh.x, sh.y) < 118) damageStructure(s, st, 30);
       }
@@ -3117,16 +4600,21 @@ function updateShades(s, dt) {
           ? [{ x: st.x, y: st.y, r: LIGHT.brazier * fm, burn: 11, push: 380, hardFor: 'shade' }]
           : st.kind === 'shelter'
             ? [{ x: st.x, y: st.y, r: LIGHT.shelter, burn: 16, push: Infinity }]
-            : []), // walls and spike traps give no light, and ask for none
+            : st.kind === 'tower' // the watchtower's lamp: a torch's temper, carried high
+              ? [{ x: st.x, y: st.y, r: LIGHT.tower * fm, burn: 6, push: 300 }]
+              : []), // walls and spike traps give no light, and ask for none
   ];
-  if (s.pip) lights.push({ x: s.pip.x, y: s.pip.y, r: 42 * RACES.spirit.light, burn: 2, push: 130 }); // Pip's small brave glow — and a spirit's glow reaches a fifth farther
+  if (s.pip) lights.push({ x: s.pip.x, y: s.pip.y, r: 42 * RACES.spirit.light * (s.bellBuffT > 0 ? 1.35 : 1), burn: 2, push: 130 }); // Pip's small brave glow — a spirit's glow reaches a fifth farther, and the bell's ringing swells it
   for (const a of s.allies) lights.push({ x: a.x, y: a.y, r: 40, burn: 2, push: 120 }); // and the won-over burn beside her
   for (const b of s.bolts) lights.push({ x: b.x, y: b.y, r: 46, burn: 5, push: 220 });
+  for (const c of s.candles) lights.push({ x: c.x, y: c.y, r: 72, burn: 5, push: 300, hardFor: 'shade' }); // a ward candle: a small light, and to a plain shade, a wall
   for (let i = s.shades.length - 1; i >= 0; i--) {
     const sh = s.shades[i];
     if (sh.flash > 0) sh.flash -= dt;
     if (sh.slowT > 0) sh.slowT -= dt; // the Snare's frost, melting
     if (sh.rootT > 0) sh.rootT -= dt; // the Grasp's fingers, loosening
+    if (sh.wardT > 0) sh.wardT -= dt; // the totem's ward, refreshed while it stands in reach
+    if (sh.ditchT > 0) sh.ditchT -= dt; // the ditch's grip, a breath past the crossing
     if (s.daylight > 0.3) { // dawn burns them away
       if (sh.kind === 'lurker') { // the lurker does not burn: it sinks, and waits for night
         burst(s, sh.x, sh.y - 4, '#3d4a2e', 12, 45);
@@ -3175,9 +4663,12 @@ function updateShades(s, dt) {
     // The night presses on the keeper's ground: a hunter still outside the
     // claim, while the keeper stands within it, makes first for the heart
     // of the territory — its nearest anchor — and only turns on the keeper
-    // themselves once it has fought its way close.
+    // themselves once it has fought its way close. Beast Bait outranks both:
+    // a hunter close enough to smell it forgets the keeper entirely.
     let tx = p.x, ty = p.y;
-    if (dP > 260 && !inTerritory(s, sh.x, sh.y) && inTerritory(s, p.x, p.y)) {
+    if (s.bait && s.bait.t > 0 && dist(sh.x, sh.y, s.bait.x, s.bait.y) < 280) {
+      tx = s.bait.x; ty = s.bait.y;
+    } else if (dP > 260 && !inTerritory(s, sh.x, sh.y) && inTerritory(s, p.x, p.y)) {
       let ba = null, bd = Infinity;
       for (const st of s.structures) {
         if (!TERRITORY_ANCHORS.has(st.kind)) continue;
@@ -3357,7 +4848,16 @@ function update(s, dt) {
     s.day++;
     announce(s, `Day ${s.day} — you survived the night`);
     awardPoint(s, 'a dawn survived');
+    gainXP(s, XP_GAIN.dawn); // a dawn survived is a lesson too
+    unlockFeat(s, 'firstdawn');
+    if ((s.day - 1) % 3 === 0) unlockFeat(s, 'bloodmoon'); // the night just ended was the red moon's
     s.pendingChoice = null; // Bram's door does not stay open past the dawn
+    // borrowed arms go home with the light: the call was for one night
+    if (s.allies.some((a) => a.aid)) {
+      for (const a of s.allies) if (a.aid) burst(s, a.x, a.y - 10, a.color, 8, 50);
+      s.allies = s.allies.filter((a) => !a.aid);
+      addFloater(s, s.player.x, s.player.y - 58, 'The night’s borrowed arms return home', '#b9c4de');
+    }
     SFX.dawn();
   } else if (s.prevTod < 0.5 && s.tod >= 0.5) {
     announce(s, `Night ${s.day} — the Shades stir`);
@@ -3398,11 +4898,25 @@ function update(s, dt) {
   s.statuses.songbound = Math.max(0, s.statuses.songbound - dt); // the siren's note, releasing
   s.statuses.nightsight = Math.max(0, s.statuses.nightsight - dt); // Kaelith's sight, spent by the minute
   s.statuses.stung = Math.max(0, s.statuses.stung - dt); // a stinger's venom, sweating out
+  s.statuses.dry = Math.max(0, s.statuses.dry - dt); // the antidote's wax, wearing thin
+  // the kit's and the kitchen's clocks: the oil burns toward dawn, the
+  // dishes' blessings fade, the bell's courage cools, and the bait's smell
+  // thins until the night forgets it
+  s.oilT = Math.max(0, s.oilT - dt);
+  s.firedT = Math.max(0, s.firedT - dt);
+  s.moonteaT = Math.max(0, s.moonteaT - dt);
+  s.stewWarmT = Math.max(0, s.stewWarmT - dt);
+  s.bellBuffT = Math.max(0, s.bellBuffT - dt);
+  s.tideT = Math.max(0, s.tideT - dt); // the grilled fish's blessing, fading
+  s.feastT = Math.max(0, s.feastT - dt); // the feast's strength, spent by the heartbeat
+  if (s.bait) { s.bait.t -= dt; if (s.bait.t <= 0) s.bait = null; }
+  if (s.daylight > 0.3 && s.candles.length) s.candles = []; // ward candles die with the dawn that made them needless
   s.dawnFlash = Math.max(0, s.dawnFlash - dt * 1.3);
   // the craft's own clocks: the weapon's recovery, the swing's brief life,
   // the wind and the stone the skills lent, and every skill's gathering
   p.atkT = Math.max(0, p.atkT - dt);
   p.swingT = Math.max(0, p.swingT - dt);
+  s.attuneCd = Math.max(0, (s.attuneCd || 0) - dt); // the attunement's turning breath
   s.galeT = Math.max(0, s.galeT - dt);
   s.stoneT = Math.max(0, s.stoneT - dt);
   for (const id of Object.keys(s.skillCd)) s.skillCd[id] = Math.max(0, s.skillCd[id] - dt);
@@ -3414,6 +4928,18 @@ function update(s, dt) {
   if (input.down('KeyD') || input.down('ArrowRight')) mx += 1;
   if (input.down('KeyW') || input.down('ArrowUp')) my -= 1;
   if (input.down('KeyS') || input.down('ArrowDown')) my += 1;
+  // a cast line holds the keeper still: a step spoils the cast, and the
+  // pond's answer comes to those who wait for it
+  if (s.fishing) {
+    if (mx !== 0 || my !== 0) {
+      s.fishing = null;
+      addFloater(s, p.x, p.y - 48, 'The line goes slack — you moved', '#b9c4de');
+    } else {
+      s.fishing.t -= dt;
+      if (s.fishing.t <= 0) resolveFishing(s);
+    }
+    mx = 0; my = 0;
+  }
   const sprinting = (input.down('ShiftLeft') || input.down('ShiftRight')) && (mx !== 0 || my !== 0);
   p.moving = mx !== 0 || my !== 0;
   if (p.moving) {
@@ -3430,6 +4956,7 @@ function update(s, dt) {
     // the calling's own pace, the wind's two kindnesses, and the Tree's feet
     spMul *= (clsOf(s) ? clsOf(s).speed : 1) * (s.gear.charm === 'windstep' ? 1.06 : 1)
       * (s.galeT > 0 ? 1.3 : 1);
+    spMul *= 1 + Math.max(0, ((s.attrs && s.attrs.swift) || 5) - 5) * 0.008; // Swift: eight tenths of a percent a point, on the same feet
     // and the keeper's nature, worn on the same feet
     if (hasTrait(s, 'fragilegrace')) spMul *= 1.08; // Fragile Grace: light-boned, light-footed
     if (hasTrait(s, 'swiftfoot')) spMul *= 1.06; // Swiftfoot
@@ -3442,8 +4969,8 @@ function update(s, dt) {
     if (!inPond(s.world, p.x, ny, -4)) p.y = ny;
     p.x = clamp(p.x, 16, WORLD_W - 16);
     p.y = clamp(p.y, 16, WORLD_H - 16);
-    for (const o of [...s.world.trees, ...s.world.rocks, ...s.structures.filter((st) => st.kind !== 'spikes'), s.world.beacon]) {
-      // (spike traps are the one work the keeper walks over freely — they are set for other feet)
+    for (const o of [...s.world.trees, ...s.world.rocks, ...s.structures.filter((st) => st.kind !== 'spikes' && st.kind !== 'ditch'), s.world.beacon]) {
+      // (spike traps and ditches are the works the keeper walks over freely — they are set for other feet)
       const d = dist(p.x, p.y, o.x, o.y), min = (o.r || 15) * 0.72 + 10;
       if (d > 0 && d < min) { p.x = o.x + ((p.x - o.x) / d) * min; p.y = o.y + ((p.y - o.y) / d) * min; }
     }
@@ -3477,10 +5004,36 @@ function update(s, dt) {
     let bd = 62;
     for (const st of s.structures) {
       ensureStruct(st);
-      const hurt = st.kind === 'spikes' ? st.charges < SPIKE_CHARGES : st.hp < st.maxHp;
+      if (st.kind === 'feast') continue; // a feast is eaten, not mended
+      const hurt = st.kind === 'spikes' ? st.charges < SPIKE_CHARGES
+        : st.kind === 'ditch' ? st.charges < DITCH_CHARGES : st.hp < st.maxHp;
       if (!hurt) continue;
       const d = dist(p.x, p.y, st.x, st.y) - (st.r || 14);
       if (d < bd) { bd = d; s.nearStruct = st; }
+    }
+  }
+  // the fen's mushrooms: a grown cluster within arm's reach is a gathering
+  // like any other; a gathered one wants forty heartbeats to glow again
+  s.nearShroom = null;
+  for (const mu of s.world.mushrooms) {
+    if (mu.harvested > 0) { mu.harvested -= dt; continue; }
+    if (!s.nearShroom && dist(p.x, p.y, mu.x, mu.y) < 40) s.nearShroom = mu;
+  }
+  // the garden plots: a crop standing ready within arm's reach is a
+  // harvest waiting for the same hand as everything else
+  s.nearGarden = null;
+  for (const st of s.structures) {
+    if (st.kind === 'garden' && st.crop && dist(p.x, p.y, st.x, st.y) < 46) { s.nearGarden = st; break; }
+  }
+  // the pond's edge: close enough to cast, dry enough to stand — a ring
+  // around the water, priced by the pond's own ellipse
+  s.fishSpot = null;
+  if (!s.fishing) {
+    const pond = s.world.pond;
+    const ex = (p.x - pond.x) / (pond.rx + 30), ey = (p.y - pond.y) / (pond.ry + 30);
+    const e2 = ex * ex + ey * ey;
+    if (e2 > 0.5 && e2 < 1.35 && !inPond(s.world, p.x, p.y, 2)) {
+      s.fishSpot = { x: p.x + (pond.x - p.x) * 0.4, y: p.y + (pond.y - p.y) * 0.4 };
     }
   }
   if (isNight(s) && s.inShelter) p.hp = Math.min(maxHpOf(s), p.hp + SHELTER_HEAL * dt);
@@ -3492,6 +5045,30 @@ function update(s, dt) {
     || s.structures.some((st) => st.kind === 'brazier' && dist(p.x, p.y, st.x, st.y) < LIGHT.brazier); // a sentry's fire warms like any hearth
   s.warmthOn = (byFireLight || s.inShelter) && p.hunger > 0; // the Warmth status wears this face
   if (s.warmthOn) p.hp = Math.min(maxHpOf(s), p.hp + WARMTH_HEAL * (hasTrait(s, 'hearthblooded') ? 1.5 : 1) * dt); // Hearth-Blooded: firelight mends them half again as fast
+  // Herbal Warmth: a fen stew keeps a little of its fire in the keeper —
+  // half the hearth's rate, anywhere, until it fades
+  if (s.stewWarmT > 0) p.hp = Math.min(maxHpOf(s), p.hp + WARMTH_HEAL * (profRank(s, 'herbalist') >= 3 ? 0.9 : 0.6) * dt); // a master Herbalist's stew mends half again as deep
+  // the Feast's mending: slow and steady, and only while the taste of
+  // the table is still on the keeper (feastT is refreshed at the table)
+  if (s.feastT > 0) p.hp = Math.min(maxHpOf(s), p.hp + 0.8 * dt);
+  // the bandage mends at its own pace — but only in the quiet: a hunter
+  // within 130 holds the mending where it is until the coast is clear
+  if (s.bandageT > 0) {
+    const pressured = s.shades.some((sh) => dist(sh.x, sh.y, p.x, p.y) < 130);
+    if (!pressured) {
+      s.bandageT -= dt;
+      p.hp = Math.min(maxHpOf(s), p.hp + 5 * dt);
+    }
+  }
+  // the infirmary: inside the claim and near its door, with no hunter
+  // within 160 to argue, the keeper mends at 2 health a second
+  s.infirmaryOn = false;
+  if (inTerritory(s, p.x, p.y)
+    && s.structures.some((st) => st.kind === 'infirmary' && dist(p.x, p.y, st.x, st.y) < 70)
+    && !s.shades.some((sh) => dist(sh.x, sh.y, p.x, p.y) < 160)) {
+    s.infirmaryOn = true;
+    p.hp = Math.min(maxHpOf(s), p.hp + 2 * dt);
+  }
   // Tide-Blooded: the rain itself is a slow medicine, out in the wet of it
   if (hasTrait(s, 'tideblooded') && s.weather === 'rain' && !s.inShelter) {
     p.hp = Math.min(maxHpOf(s), p.hp + 0.8 * dt);
@@ -3532,8 +5109,11 @@ function update(s, dt) {
     else if (s.shards >= 3 && dist(p.x, p.y, s.world.beacon.x, s.world.beacon.y) < 132) regen = FIRE_REGEN.strong;
     else if (s.structures.some((st) => st.kind === 'torch' && dist(p.x, p.y, st.x, st.y) < LIGHT.torch * s.fireMul)) regen = FIRE_REGEN.torch;
     if (regen > 0) {
-      // Drenched: rain on an unsheltered keeper halves what the fires give
-      if (s.weather === 'rain' && !s.inShelter) regen *= 0.5;
+      // Drenched: rain on an unsheltered, unwaxed keeper halves what the fires give
+      if (s.weather === 'rain' && !s.inShelter && s.statuses.dry <= 0) regen *= 0.5;
+      if (s.moonteaT > 0) regen *= 1.5; // Moonpetal Tea: while it lasts, every fire gives half again as much
+      if (s.tideT > 0) regen *= 1.5; // Tide-Blessed: the emberfish's gift, drunk at the fires
+      if (s.feastT > 0) regen *= 1.25; // a fed keeper's lantern drinks deeper
       if (s.devoted.sera) regen *= 1.25; // the Court's Favour: its fires answer her keeper faster
       if (s.devoted.kaida) regen *= 1.15; // the Kin's Ember: her regard stokes every fire the keeper stands by
       regen *= RACES.human.ember; // the keeper's own blood: no gift, but every road open — a twentieth deeper at every fire
@@ -3541,6 +5121,8 @@ function update(s, dt) {
       // the calling drinks at its own rate — a Pyromancer deepest of all —
       // and an Emberheart at the belt and the Tree's Deep Wells deepen it
       regen *= (clsOf(s) ? clsOf(s).ember : 1) * (s.gear.charm === 'emberheart' ? 1.25 : 1) * (s.tree.deepwell ? 1.3 : 1);
+      regen *= 1 + Math.max(0, ((s.attrs && s.attrs.spirit) || 5) - 5) * 0.03; // Spirit: three percent a point, deeper at every fire
+      if (s.gear.charm === 'heart-of-hollow') regen *= 1 + RELIC_TIERS[s.relicTier || 0].heartEmber; // the Heart drinks with the lantern, by its tier
       s.ember = Math.min(EMBER_MAX, s.ember + regen * dt);
     }
   }
@@ -3554,6 +5136,11 @@ function update(s, dt) {
       addFloater(s, sh.x, sh.y - 40, `Ember Shard ${s.shards}/3`, '#ffd23d');
       SFX.shard();
       pipCelebrate(s);
+      // the shards teach the lantern as they gather: the first wakes the
+      // wind in it, the third the light — and the regalia kindles with them
+      if (s.shards === 1) unlockAttune(s, 'wind');
+      if (s.shards >= 3) unlockAttune(s, 'light');
+      checkAwaken(s);
       if (s.shards >= 3) announce(s, 'All three shards hum — return to the beacon!');
     }
   }
@@ -3564,6 +5151,8 @@ function update(s, dt) {
       if (!mp.taken && dist(p.x, p.y, mp.x, mp.y) < 24) {
         mp.taken = true;
         s.inv.moonpetal++;
+        herbalBonus(s, 'moonpetal', mp.x, mp.y);
+        gainProfXp(s, 'herbalist', 1);
         burst(s, mp.x, mp.y - 4, '#cfe0ff', 9, 44);
         addFloater(s, mp.x, mp.y - 30, '+1 Moonpetal', '#dfe9ff');
         SFX.pickup();
@@ -3588,6 +5177,7 @@ function update(s, dt) {
   // the win: all three shards, standing at the beacon, relight the Hollow
   if (s.shards >= 3 && dist(p.x, p.y, s.world.beacon.x, s.world.beacon.y) < 58) {
     s.mode = 'won';
+    unlockFeat(s, 'relit');
     s.wonStats = {
       days: s.day, time: s.stats.time,
       wood: s.stats.wood, stone: s.stats.stone, berries: s.stats.berries,
@@ -3603,48 +5193,154 @@ function update(s, dt) {
   // press that closed the box, or the conversation would reopen forever.
   if (input.wasPressed('KeyE') && !s.buildMode && s.nearNpc && p.actCd <= 0) startTalk(s, s.nearNpc);
   else if (input.down('KeyE') && p.actCd <= 0 && s.target && !s.buildMode) doGather(s, s.target);
+  else if (input.down('KeyE') && p.actCd <= 0 && !s.buildMode && s.nearShroom) gatherMushroom(s);
+  else if (input.down('KeyE') && p.actCd <= 0 && !s.buildMode && s.nearGarden) harvestGarden(s);
   else if (input.down('KeyE') && p.actCd <= 0 && !s.buildMode && s.nearStruct) doRepair(s);
-  if (input.wasPressed('KeyF') && !s.buildMode) tryEatOrCook(s);
+  else if (input.wasPressed('KeyE') && p.actCd <= 0 && !s.buildMode && s.fishSpot && !s.fishing) startFishing(s);
+  // F at a campfire opens the pot — the recipes are chosen by number while
+  // it stands open, and F again (or walking away) puts the lid back on.
+  // Anywhere else, F eats, as it always has.
+  if (input.wasPressed('KeyF') && !s.buildMode) {
+    if (s.cook) s.cook = false;
+    else if (s.nearFire) { s.cook = true; s.forge = null; s.trade = null; SFX.blip(); }
+    else tryEatOrCook(s);
+  }
+  if (s.cook && !s.nearFire) s.cook = false; // stray from the fire and the pot cools
+  // the keeper's kit, spent standing in the world: bandage, antidote, oil,
+  // the repair kit, bait and candle — one key apiece, as their blurbs say
+  if (!s.buildMode && s.forge === null && !s.cook && !s.trade && !s.aidOpen) {
+    if (input.wasPressed('KeyH')) useBandage(s);
+    if (input.wasPressed('KeyN')) useAntidote(s);
+    if (input.wasPressed('KeyL')) useOil(s);
+    if (input.wasPressed('KeyU')) useKit(s);
+    if (input.wasPressed('KeyV')) useBait(s);
+    if (input.wasPressed('KeyO')) useCandle(s);
+  }
   if (input.wasPressed('KeyX')) useSunshard(s);
+  // the horn (I): the call for aid, raised or lowered — the menu lists who
+  // will answer tonight and what their silence means (see buildAidRows)
+  if (input.wasPressed('KeyI') && !s.buildMode) {
+    s.aidOpen = !s.aidOpen;
+    if (s.aidOpen) { s.forge = null; s.cook = false; s.trade = null; s.aidRows = buildAidRows(s); }
+    SFX.blip();
+  }
+  // the stall (T): beside any of the Hollow's people, their trade panel —
+  // the systematic layer over their barters (see openTrade)
+  if (input.wasPressed('KeyT') && !s.buildMode && s.nearNpc && NPC_SOCIAL[s.nearNpc.kind]) {
+    if (s.trade && s.trade.npc === s.nearNpc.kind) s.trade = null;
+    else openTrade(s, s.nearNpc.kind);
+  }
   // the Ember Arts: a bolt of caught light, and the Surge the tablets teach
   if (input.wasPressed('KeyQ')) castBolt(s);
   if (input.wasPressed('Space')) castSurge(s);
+  // the keeper's unique gift: R turns the lantern's attunement forward
+  // through the elements it has learned (R is otherwise only the end
+  // screens' road back — in the field, it belongs to the temper)
+  if (input.wasPressed('KeyR')) cycleAttune(s);
   // the weapon in hand: hold J and it keeps its own rhythm (p.atkT)
   if (input.down('KeyJ') && !s.buildMode && s.forge === null) doAttack(s);
 
   // the campfire forge: G at a fire's side opens it, G again turns the page
-  // and then closes it; stray too far from the fire and the work cools
+  // (arms, then arms & armour, then the keeper's kit) and then closes it;
+  // stray too far from the fire and the work cools
   if (s.forge !== null && !s.nearFire) s.forge = null;
   if (input.wasPressed('KeyG') && !s.buildMode) {
     if (!s.nearFire) {
       if (s.spellCd <= 0) { s.spellCd = 0.9; addFloater(s, p.x, p.y - 46, 'A forge needs a campfire’s fire', '#b9c4de'); }
     } else {
-      s.forge = s.forge === null ? 0 : s.forge === 0 ? 1 : null;
+      s.forge = s.forge === null ? 0 : s.forge === 0 ? 1 : s.forge === 1 ? 2 : null;
+      s.cook = false;
+      s.trade = null; s.aidOpen = false;
       SFX.blip();
     }
   }
 
-  // building
-  if (input.wasPressed('KeyB')) { s.buildMode = s.buildMode ? null : 'campfire'; if (s.buildMode) s.forge = null; }
+  // building: two pages of works now — Tab turns between them, and the
+  // first page's six stand exactly where they always stood
+  if (input.wasPressed('KeyB')) {
+    s.buildMode = s.buildMode ? null : 'campfire';
+    s.buildPage = 0;
+    if (s.buildMode) { s.forge = null; s.cook = false; s.trade = null; s.aidOpen = false; }
+  }
   if (s.buildMode) {
-    if (input.wasPressed('Digit1')) s.buildMode = 'campfire';
-    if (input.wasPressed('Digit2')) s.buildMode = 'shelter';
-    if (input.wasPressed('Digit3')) s.buildMode = 'torch';
-    if (input.wasPressed('Digit4')) s.buildMode = 'wall';
-    if (input.wasPressed('Digit5')) s.buildMode = 'spikes';
-    if (input.wasPressed('Digit6')) s.buildMode = 'brazier';
+    if (input.wasPressed('Tab')) { s.buildPage = s.buildPage === 0 ? 1 : 0; SFX.blip(); }
+    if (s.buildPage === 0) {
+      if (input.wasPressed('Digit1')) s.buildMode = 'campfire';
+      if (input.wasPressed('Digit2')) s.buildMode = 'shelter';
+      if (input.wasPressed('Digit3')) s.buildMode = 'torch';
+      if (input.wasPressed('Digit4')) s.buildMode = 'wall';
+      if (input.wasPressed('Digit5')) s.buildMode = 'spikes';
+      if (input.wasPressed('Digit6')) s.buildMode = 'brazier';
+      if (input.wasPressed('Digit7')) s.buildMode = 'tower';
+      if (input.wasPressed('Digit8')) s.buildMode = 'granary';
+      if (input.wasPressed('Digit9')) s.buildMode = 'workshop';
+      if (input.wasPressed('Digit0')) s.buildMode = 'infirmary';
+    } else {
+      if (input.wasPressed('Digit1')) s.buildMode = 'totem';
+      if (input.wasPressed('Digit2')) s.buildMode = 'ballista';
+      if (input.wasPressed('Digit3')) s.buildMode = 'bell';
+      if (input.wasPressed('Digit4')) s.buildMode = 'ditch';
+      if (input.wasPressed('Digit5')) s.buildMode = 'garden';
+    }
     if (input.wasPressed('Escape')) s.buildMode = null;
     if (s.buildMode) { // Esc may have just put the tools away — no ghost for a closed menu
       const wx = input.mouse.x + s.cam.x, wy = input.mouse.y + s.cam.y;
       s.ghost = ghostAt(s, wx, wy);
       if (input.mouse.clicked) placeStructure(s);
     }
+  } else if (s.cook) {
+    // the pot's rows are chosen by number, like the forge's and the menu's
+    if (input.wasPressed('Escape')) s.cook = false;
+    else {
+      const DIGITS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7'];
+      for (let i = 0; i < DIGITS.length; i++) if (input.wasPressed(DIGITS[i])) cookRecipe(s, i);
+      if (input.wasPressed('Digit8')) cookFeast(s); // the eighth row is not a recipe: it is a table (Cook III)
+    }
   } else if (s.forge !== null) {
     // the forge's rows are worked with the number keys, like the build menu's
     if (input.wasPressed('Escape')) s.forge = null;
     else {
       const DIGITS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9'];
-      for (let i = 0; i < DIGITS.length; i++) if (input.wasPressed(DIGITS[i])) forgeItem(s, s.forge, i);
+      for (let i = 0; i < DIGITS.length; i++) {
+        if (input.wasPressed(DIGITS[i])) {
+          if (s.forge === 2) craftItem(s, i); // the third page makes goods, not gear
+          else forgeItem(s, s.forge, i);
+        }
+      }
+    }
+  } else if (s.aidOpen) {
+    // the horn's menu: the factions in their order, called by number —
+    // the rows are rebuilt each frame, so a standing lost at dusk or a
+    // company already marching is never offered twice
+    s.aidRows = buildAidRows(s);
+    if (input.wasPressed('Escape')) s.aidOpen = false;
+    else {
+      const DIGITS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0'];
+      for (let i = 0; i < DIGITS.length; i++) {
+        if (input.wasPressed(DIGITS[i]) && s.aidRows[i] && s.aidRows[i].can) {
+          callAid(s, s.aidRows[i].fid);
+          s.aidOpen = false;
+          break;
+        }
+      }
+    }
+  } else if (s.trade) {
+    // the stall: numbers buy and sell, Tab turns the general stall's
+    // pages, and walking away from the trader folds the awning
+    if (!s.nearNpc || s.nearNpc.kind !== s.trade.npc) s.trade = null;
+    else if (input.wasPressed('Escape')) s.trade = null;
+    else {
+      refreshTrade(s);
+      if (input.wasPressed('Tab') && s.trade.pages.length > 1) {
+        s.trade.page = (s.trade.page + 1) % s.trade.pages.length;
+        refreshTrade(s);
+        SFX.blip();
+      } else {
+        const DIGITS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9'];
+        for (let i = 0; i < DIGITS.length; i++) {
+          if (input.wasPressed(DIGITS[i])) tradeAct(s, s.trade.rows[i]);
+        }
+      }
     }
   } else if (s.pendingChoice) {
     // Bram's door stands open: 1 for the new path, 2 for the second signature
@@ -3739,6 +5435,24 @@ function update(s, dt) {
     s.stingerT = s.rng.range(12, 19);
   }
   updateStructures(s, dt); // the traps bite before the night moves
+  // Lilith's lingering fire (her level-5 milestone): what she has marked
+  // keeps burning, priced in fire like everything she throws — and the
+  // kill, if the burn takes it, is hers
+  for (const sh of s.shades) {
+    if (sh.burnT > 0) {
+      sh.burnT -= dt;
+      sh.hp -= 6 * dt * elementMul('fire', hostileElem(sh));
+      sh.lastHitBy = sh.burnBy || null;
+      sh.flash = Math.max(sh.flash || 0, 0.05);
+      if (s.rng.chance(0.25)) {
+        s.particles.push({
+          x: sh.x + s.rng.range(-7, 7), y: sh.y - 10 + s.rng.range(-4, 4),
+          vx: s.rng.range(-4, 4), vy: s.rng.range(-22, -10),
+          life: 0.35, maxLife: 0.35, color: '#f08a3d', size: s.rng.range(1.3, 2.2),
+        });
+      }
+    }
+  }
   updateShades(s, dt);
   updateWorld(s.world, dt);
   updateBolts(s, dt);
@@ -3777,6 +5491,8 @@ function update(s, dt) {
   for (const list of [s.world.trees, s.world.rocks]) {
     for (const e of list) if (e.hitT > 0) e.hitT = Math.max(0, e.hitT - dt);
   }
+
+  checkFeats(s); // the Hollow's memory: what the run has quietly accomplished
 
   // death
   if (p.hp <= 0) {
@@ -3846,9 +5562,16 @@ function handleModeKeys() {
   if (S.mode === 'title') {
     if (input.wasPressed('Enter') || input.mouse.clicked) {
       SFX.ensure();
-      S.mode = S.cls ? 'play' : 'class'; // the lantern is taken up by a calling, not by hands alone
+      S.mode = S.cls ? 'play' : 'gender'; // first, who takes up the lantern — then their calling
       if (S.mode === 'play') announce(S, 'Day 1 — gather before dark');
     }
+  } else if (S.mode === 'gender') {
+    // who carries the light: 1 / F for the keeper as a woman, 2 / M for
+    // the keeper as a man — or click the figure themselves
+    const pick = (g) => { S.gender = g; S.mode = 'class'; SFX.shard(); };
+    if (input.wasPressed('Digit1') || input.wasPressed('KeyF')) pick('f');
+    else if (input.wasPressed('Digit2') || input.wasPressed('KeyM')) pick('m');
+    else if (input.mouse.clicked) pick(input.mouse.x < 480 ? 'f' : 'm');
   } else if (S.mode === 'class') {
     const DIGITS = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5'];
     for (let i = 0; i < DIGITS.length; i++) {
@@ -3889,7 +5612,7 @@ function handleModeKeys() {
       const seed = seedParam !== null ? seedParam : Math.floor(Math.random() * 1e9);
       S = newRun(seed);
       spawnCritters(S);
-      S.mode = 'class'; // a new keeper, a new calling to choose
+      S.mode = 'gender'; // a new keeper: who they are, then their calling
       snapCamera(S);
     }
   } else if (S.mode === 'play') {
@@ -3900,15 +5623,21 @@ function handleModeKeys() {
       }
     } else if (S.panel) { // the keeper's ledger is open: T turns its pages, 1/2/3 change the gear, C, Esc or P puts it away
       if (input.wasPressed('KeyC') || input.wasPressed('Escape') || input.wasPressed('KeyP')) S.panel = false;
-      else if (input.wasPressed('KeyT')) { S.panelPage = S.panelPage === 0 ? 1 : 0; SFX.blip(); }
+      else if (input.wasPressed('KeyT')) { S.panelPage = (S.panelPage + 1) % 3; SFX.blip(); } // the ledger has three pages now: the keeper, the craft, and the trades & feats
       else if (S.panelPage === 1) {
         if (input.wasPressed('Digit1')) cycleGear(S, 'weapon');
         else if (input.wasPressed('Digit2')) cycleGear(S, 'armour');
         else if (input.wasPressed('Digit3')) cycleGear(S, 'charm');
+        // the attributes live on the gear page: 5–8 feed a point each
+        // into Might, Swift, Vigor and Spirit, while points remain
+        else if (input.wasPressed('Digit5')) spendAttr(S, 'might');
+        else if (input.wasPressed('Digit6')) spendAttr(S, 'swift');
+        else if (input.wasPressed('Digit7')) spendAttr(S, 'vigor');
+        else if (input.wasPressed('Digit8')) spendAttr(S, 'spirit');
       }
-    } else if (input.wasPressed('KeyC')) { S.panel = true; S.panelPage = 0; S.buildMode = null; S.forge = null; }
-    else if (input.wasPressed('KeyK')) { S.treeOpen = true; S.buildMode = null; S.forge = null; }
-    else if (input.wasPressed('KeyP') || (input.wasPressed('Escape') && !S.buildMode)) S.mode = 'pause';
+    } else if (input.wasPressed('KeyC')) { S.panel = true; S.panelPage = 0; S.buildMode = null; S.forge = null; S.cook = false; S.trade = null; S.aidOpen = false; }
+    else if (input.wasPressed('KeyK')) { S.treeOpen = true; S.buildMode = null; S.forge = null; S.cook = false; S.trade = null; S.aidOpen = false; }
+    else if (input.wasPressed('KeyP') || (input.wasPressed('Escape') && !S.buildMode && !S.aidOpen && !S.trade)) S.mode = 'pause';
     else if (input.wasPressed('Enter')) SFX.ensure();
   } else if (S.mode === 'pause') {
     if (input.wasPressed('KeyP') || input.wasPressed('Escape')) S.mode = 'play';

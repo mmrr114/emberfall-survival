@@ -4,35 +4,115 @@
 [![rank](https://make.fun/badge/best-survival-game-20261130-2200/mmrr114/emberfall-survival/rank.svg)](https://make.fun/bounty/best-survival-game-20261130-2200/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-survival-game-20261130-2200)
 [![reward](https://make.fun/badge/best-survival-game-20261130-2200/mmrr114/emberfall-survival/reward.svg)](https://make.fun/bounty/best-survival-game-20261130-2200?utm_source=github&utm_medium=readme&utm_campaign=best-survival-game-20261130-2200)
 
-EMBERFALL: Last Light of the Hollow — an original 2D top-down survival game in plain JavaScript (no libraries, no build step, no network requests; every sprite is drawn in code and every sound is synthesised with WebAudio).
+EMBERFALL: Last Light of the Hollow — an original 2D top-down survival game in plain JavaScript (no libraries, no build step, no network requests; every sprite is drawn in code and every sound is synthesised with WebAudio). Fully deterministic: one seed grows the whole valley, and the same seed always plays the same.
 
-You are the last lantern-keeper of the Hollow, a valley where the light went out a generation ago. By day you gather wood, stone and berries, cook at your campfire and build — campfires, a lean-to shelter, torches. By night the Hollow Shades hunt anything that glows. Your goal is written on the title screen: **recover the 3 Ember Shards scattered across the valley and relight the stone beacon**.
+You are the last lantern-keeper of the Hollow, a valley where the light went out a generation ago. By day you gather wood, stone and berries, cook at your campfire, fish the pond and build. By night the Hollow Shades hunt anything that glows — and on every third night, under a **Blood Moon**, something enormous hunts with them. Your goal is written on the title screen: **recover the 3 Ember Shards scattered across the valley and relight the stone beacon**.
 
 ## The world
 
 - **Four lands** in one seamless, seed-generated valley: the green **Emberwood**, snowy **Frostmere** with its frozen pond, the **Ashen Dunes** of dead trees and bones, and the mushroom-lit swamps of **Mirefen** — each with its own wildlife (ember deer, frost hares, ash foxes, mossback tortoises).
 - **Living time and weather**: a full day/night cycle, dynamic weather (clear skies, rain that shrinks your fires, drifting fog, falling embers), and a **Blood Moon** every third night, when the dark comes faster and hungrier.
-- **Ember Arts**: your lantern holds old magic. Refill its Emberlight at any friendly fire, fire **Ember Bolts** (Q), and — once you have read three of the six **Keeper's Tablets** scattered in the wilds — unleash the **Lantern Surge** (Space).
+- **Ember Arts**: your lantern holds old magic. Refill its Emberlight at any friendly fire, fire **Ember Bolts** (Q), and — once you have read any three of the eight **Keeper's Tablets** scattered in the wilds — unleash the **Lantern Surge** (Space). The tablets tell the Hollow's story: the fallen Court, the old keeper, the peoples — and, in the last two stones, the keepers' **guilds** and the factions' old **War of the Queue**.
 
 ## The peoples of the Hollow
 
-Nine named characters, most of them women, from eight peoples — moon elves, wood elves, blood elves, dark elves, the winged folk, the deep-sea folk, demons and demi-humans — each with dialogue, a place in the world, and something to ask of you:
+Ten named characters, most of them women, from twelve peoples — moon elves, wood elves, blood elves, dark elves, the winged folk, the deep-sea folk, demons, demi-humans, fairies, a dragonborn and a human shrine maiden — each with dialogue, a place in the world, and something to ask of you:
 
 - **Moss**, the herbalist — trade berries for her **Ember Charm**, and wood for her stew.
-- **Bram**, the previous keeper's ghost — he haunts the beacon at night, points you toward the shards, and gives you **Pip**, a firefly sprite who follows you, lights your way and celebrates your finds.
+- **Bram**, the previous keeper's ghost — he haunts the beacon at night, points you toward the shards, gives you **Pip**, a firefly sprite who follows you, lights your way and celebrates your finds — and, if you master a weapon outside your calling, opens a hidden door (see *Calling & craft*).
 - **Seraphine**, Duchess of the Ember Court — a proud noblewoman holding court in a ruined pavilion; a dish fit for a duchess earns her **Starlight Brooch**.
 - **Yuki**, the frost-shrine maiden — moonpetals for her **Frostbell** and a cup of spirit tea.
 - **Sally**, the demi-human scavenger — stone buys spice cake, and once, a **Sunshard Glass** that can call the dawn.
-- **Lunara**, moon-elf priestess; **Sylvaris**, wood-elf ranger; **Kaelith**, dark-elf night merchant; **Aurelia** of the winged folk — veils, quivers, night sight and wind-taught feet.
+- **Lunara**, moon-elf priestess of the altar; **Sylvaris**, wood-elf ranger; **Kaelith**, dark-elf night merchant; **Aurelia** of the winged folk — veils, quivers, night sight and wind-taught feet.
+- **Faylith**, the fairy queen of the Glimmer Court, and **Kaida**, the dragonborn keeper of the ember road — the Hollow's newest households, with errands of their own.
 
-And three of the Hollow's peoples come to you as enemies first. The **Lost Ones** — Mireille the blood-elf huntress, Nerissa the deep-sea siren, Lilith the ember imp — hunt you on successive nights alongside Night Wraiths and Fen Lurkers. Fight one down to her last strength and she will waver: offer what she craves, and she joins you as a fighting companion. Refuse, or strike her down, and she is gone for good.
+And three of the Hollow's peoples come to you as enemies first. The **Lost Ones** — Mireille the blood-elf huntress, Nerissa the deep-sea siren, Lilith the ember imp — hunt you on successive nights alongside Night Wraiths, Fen Lurkers, Frost Revenants, Dune Stingers and Mire Spitters. Fight one down to her last strength and she will waver: offer what she craves, and she joins you as a fighting companion. Refuse, or strike her down, and she is gone for good.
 
-## Systems
+## Companions, grown
 
-- **Status panel (C)**: health, hunger and Emberlight; your shards and days; every passive charm you own; your active **status effects** — Warmth, Well-Fed, Tea Swiftness, Chilled, Drenched, Gloom-Touched, Night Sight and more; your companions; and every open quest with its progress.
-- **Crafting & cooking, warmth and shelter, a minimap with biome tints, contextual hints, and a score for the days you survive** — plus a victory screen for the keeper who relights the Hollow.
+Won-over companions are not pets; they grow beside you. A companion earns experience from **her own killing blows** and a **quarter-share of yours** while she follows; Pip earns the same share. Levels run to 10: each strengthens her bolts (**+8% a level**), quickens her hands a little, and widens Pip's light (+2 a level). Milestones wake at levels 3 and 5, announced where they stand:
 
-**Controls**: WASD / arrows move · Shift sprint · E gather / talk / read · F eat & cook · B build (1 campfire, 2 shelter, 3 torch) · Q Ember Bolt · Space Lantern Surge · X Sunshard Glass · C status panel · P / Esc pause · M mute · R restart.
+- **Mireille** — Lv3: her bolts sometimes loose a twin. Lv5: her crits bite at ×1.6.
+- **Nerissa** — Lv3: her siren slow reaches a wider ring. Lv5: stand near her and the Gloom and Chill building on you thin away.
+- **Lilith** — Lv3: her hits splash fire onto a second hunter. Lv5: her fire keeps burning after it lands.
+- **Pip** — Lv3: he gathers drifting ember motes for your lantern. Lv5: his glow feeds your Emberlight when you stand close.
+
+Fighters who answer the aid horn are guests until dawn — they do not grow.
+
+## The keeper, drawn & grown
+
+- **The art**: every figure is drawn in code, in a chibi manner after *Guardian Tales* （坎公骑冠剑） — roughly two heads tall, a large round head, big eyes with the light left in, bold silhouettes under dark outline strokes, flat cel shading. It holds for the keeper of every calling, the ten peoples, Bram's ghost, Pip, the Lost Ones in both their tempers, and — a lighter touch, readability first — the hunters and the wildlife.
+- **Who carries the lantern**: before the calling, the Hollow asks once — a woman or a man (**1/F** or **2/M**, or click the figure). The answer lives in the keeper's figure (long hair under the hood, or a short crop) and in nothing else: the road is the same road.
+- **Levels & attributes**: the Hollow's work pays experience — shades felled (6–16 by kind; the Hulk, 120), errands finished (25), souls won over (30), dawns survived (12), and 2 for everything made, built, cooked or caught. Levels run to **20** on a rising curve (40, 70, 100… XP to the next); every level grants **+3 health** outright and **one attribute point**, placed from the gear page (keys **5–8**) among four attributes that start at 5: **Might** (weapon damage +2% a point), **Swift** (speed +0.8% and crit chance +0.4% a point), **Vigor** (health +6 a point), **Spirit** (Emberlight regen +3%, bolt and skill power +2% a point). Growth, not a gate — the Hollow stays winnable untended, and tenser for it.
+
+## Calling & craft
+
+- **Five classes** — Warden, Ranger, Pyromancer, Shadowblade, Templar — each with a signature weapon (blade, bow, staff, dagger and spear respectively), its own Emberlight appetite and a passive gift. Weapons come in six kinds (blade, spear, bow, staff, dagger, hammer); wielding your signature kind is full-weighted, other kinds strike softer until **weapon proficiency**, earned swing by swing, closes the gap. Master an off-calling weapon completely and Bram's hidden door opens: change your calling, or keep it and take the mastered kind as a **second signature**.
+- **Seven elements** — fire, water, wind, earth, light, dark, lightning — with a full strength chart worn by weapons, skills, hostiles and companions alike.
+- **Seven elemental skills** (keys 1–4 once learned) and a **15-node skill tree** (K): points for dawns survived, errands finished, Lost Ones won over and the Ember Hulk felled.
+- **Races & traits**: twelve peoples with real mechanical gifts (a fairy's glimmering lantern, a dragonborn's fire-scarred skin, a fox-kin's swift feet…), and **31 traits** — you choose two of your nature beside your calling, from the same table the Hollow's people wear.
+
+## Arms & armour
+
+- **30 pieces of gear** across weapons, armour and charms: 27 found, forged, bought, dropped by the Hollow's great hunters or laid at your feet by a won-over Lost One — and three that were always yours, the regalia (see *Attunement & the regalia*).
+- **Armour values**: every coat and ward carries a number, and damage falls off against it — while **piercing** attacks (a Stinger's lunge, the Hulk's slam) ignore a share of it. The forge (G at a campfire) works in three pages: weapons, armour, and the keeper's kit.
+
+## Attunement & the regalia
+
+The keeper's own gift: the lantern's fire can be taught to burn in **any element the Hollow has shown you**. **R** turns your attunement among the elements you have woken. Your **Ember Bolt flies in the attuned element**; every weapon blow carries a rider re-priced in it (**+12%** of the hit, through the same strength chart); your elemental skills burn **15% brighter** when they match it; your lantern's light leans toward its colour; and the regalia's Arm (below) takes it whole. Elements wake at deeds, never at shops:
+
+- **Fire** — your birthright, from the first step.
+- **Water** — read your first Keeper's Tablet.
+- **Wind** — win your first Ember Shard.
+- **Earth** — decide a Lost One's fate, won over or banished; the Hollow notices either way.
+- **Lightning** — fell the Ember Hulk.
+- **Light** — gather the third Ember Shard.
+- **Dark** — see all three Lost Ones resolved, in any mix of mercy and refusal.
+
+Three pieces of the old keepers' **regalia** are in your pack from the first morning — flagged relic, **unsellable and unforgeable**, a strong identity rather than a lock-in (every other piece still competes for its slot):
+
+- **The Dawnkeeper's Arm** (weapon) — form-shifting: its kind is always your calling's signature kind, and its element is your current attunement, so it is always a signature arm at full weight. Equipped by default in place of the class starter (the starters remain at the forge and on the fallen). Change your calling at Bram's door and the Arm re-forms to the new path.
+- **The Keeper's Mantle** (armour) — an Armor value by tier, plus a ward: damage from hostile *elemental* sources (a Spitter's gloom, the Hulk's slam, a Revenant's chill touch) is cut by a further share while you wear it.
+- **The Heart of the Hollow** (charm) — learning quickens (**+15% XP**) and Emberlight returns faster (**+10%**, rising by tier); at the higher awakenings it also grants skill points.
+
+All three **awaken together** through four tiers, each announced with a burst and a warming of their drawn colours: **I Dormant** (Arm 13 damage · Mantle Armor 8, ward 15%) → **II Kindled** at the first shard (17 · 12, 22%) → **III Radiant** at the third shard (21 · 17, 30%) → **IV Dawnforged** at keeper level 10 **or** the Hulk felled, whichever comes first (26 · 22, 38%). The awakenings to Radiant and Dawnforged each grant **+1 skill point**; the pieces' names carry their tier — *Dawnkeeper's Arm · Radiant* — and the gear page prices each piece's gift in the open.
+
+## Territory & defense
+
+Your fires raise a **claim**: inside it, the night presses less, gardens grow, and your works defend each other. Build with B (two pages, Tab turns):
+
+- **Hearth & home**: campfire, shelter, torch, wooden wall, spike trap, sentry brazier, **Watchtower** (the claim reaches farther from its top), **Granary** (food blesses longer, and the pot sometimes serves twice), **Workshop** (the forge and the mending come cheaper), **Infirmary** (quiet hands mend you within).
+- **Wards & engines**: **Ward Totem** (Dark-born inside its reach slow and burn), **Sentry Ballista** (works the night shift on its own), **Alarm Bell** (rings once a night when a hunter crosses the claim — and every won-over arm fights the harder for it), **Spike Ditch**, and the **Garden Plot** (below).
+- At night the siege comes to your works: hostiles bite what stands between them and you. **Repair** with E (1 wood), or spend a repair kit (U) to make a work whole at a touch.
+
+## The table
+
+- **Cooking (F at a campfire)** — seven recipes now: Roast Berry, Mushroom Skewer, Berry Pie, Herbal Stew, Spiced Roast, **Grilled Fish** and Moonpetal Tea, each with its own blessing (Fired Up, Herbal Warmth, Tide-Blessed…). Foods stack into a full status system — Warmth, Well-Fed, Tea Swiftness, Chilled, Drenched, Gloom-Touched, Songbound, Night Sight and more, all readable on the status panel.
+- **The keeper's kit**, forged and spent standing: bandage (H), antidote (N), lantern oil (L), repair kit (U), beast bait (V), ward candle (O).
+
+## Society
+
+- **Affinity (0–100)** with each of the ten: talk warms it daily, gifts warm it more (everyone has a liked gift — find it), quests and trades move it, and at **Close** they press gifts on *you*. At **Devoted** (75+) each offers a private scene and a lasting favour — a warmer hearth, a deeper lantern, a company that fights like it means it.
+- **Diplomacy**: ten factions watch everything through their leaders. Standing runs Hostile → Wary → Neutral → Friendly → **Allied**, and prices, greetings and doors all read it. A Hostile faction will not even parley.
+- **Bonds & relations**: the Hollow's people have their own friendships and feuds, and its factions a whole rivalry matrix — and both *move* with your deeds. Win a Lost One and her friends warm to you; call one faction's aid and its rivals cool. The ledger's first page (C) reads it all back: affinity with bond-marks, diplomacy with friend-and-foe marks.
+- **The aid horn (I)**: at night, a faction that holds you Friendly or better will answer — fighters at your side until dawn, or a caravan of materials — for **−8 standing** and a two-night rest before they march again.
+- **Trade (T)**: everyone keeps a small stall; Kaelith keeps the general store in four pages. **Ember Coins** — earned selling goods and spare arms, found in a Hulk's hoard — buy what barter cannot. Diplomacy and affinity bend every price; two of the Market's wares are marked down daily as specials.
+
+## Trades & triumphs
+
+Beside the calling, a second education: **five non-combat professions**, each taught by a master among the Hollow's people once you stand **Friend** (affinity 25+) with them, each ranked I–III by doing its work:
+
+- **Herbalist** (Moss) — gathering. Rank I: gathering yields +1, one time in three. Rank II: plant **Garden Plots** that grow mushrooms and berries inside your claim. Rank III: your antidotes and herbal stews work stronger.
+- **Cook** (Sally) — cooking. Rank I: cooked blessings last a quarter longer. Rank II: one pot in three comes out **Fine** (×1.5). Rank III: lay a **Keeper's Feast** — a table your whole company eats from for strength, mending and deeper fires.
+- **Engineer** (Kaida) — building and mending. Rank I: your works stand a quarter stronger. Rank II: mending restores twice as much. Rank III: your ballistas fire quicker and harder, and your totems reach farther.
+- **Merchant** (Kaelith) — trading. Rank I: your goods fetch a fifth more. Rank II: stall prices fall a tenth. Rank III: aid calls cost 3 less standing, and the Market's daily specials gain a third slot.
+- **Fisher** (Aurelia) — **fishing**: stand at the pond's edge and cast with E; keep still, and the pond answers — junk, mostly **Emberfish** (grill it at the fire for the Tide-Blessed blessing), and rarely the silver **Moonkoi**. Rank I: better odds. Rank II: one cast in four lands two. Rank III: the Moonkoi becomes a gift Lunara loves, and the stalls pay 25 coins for one.
+
+**Feats**: fifteen deeds the Hollow remembers — First Dawn, Shardbearer, Dragonslayer, Peacemaker, Master Builder, Gourmet, Coin Purse, Blood Moon Survivor, Master of a Trade, The Hollow Relit… — announced as they are earned, and read back with your trades on the panel's third page (C, then T twice).
+
+## Controls
+
+WASD / arrows move · Shift sprint · E gather / talk / read / harvest / cast a line · F eat, or cook at a campfire (a number chooses; 8 lays a Feast) · B build, two pages (Tab turns) — click to place · J strike · Q Ember Bolt · Space Lantern Surge · 1–4 elemental skills · X Sunshard Glass · G forge · K skill tree · H bandage · N antidote · L lantern oil · U repair kit · V beast bait · O ward candle · T trade (at a person) / turn the panel's page · I call for aid · C the keeper's panel — status, gear (5–8 place attribute points), trades & feats · R turn your attunement (on the end screens, R begins again) · P / Esc pause · M mute.
 
 ## Run it
 
