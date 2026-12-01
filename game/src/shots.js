@@ -26,32 +26,37 @@ export function stagePlay(S) {
   S.day = 2;
   S.tod = 0.415; // day 2, late afternoon, sun going amber
   S.time = 26.5;
-  // Stand the keeper beside the nearest pine, mid-gather.
-  let tree = null, best = Infinity;
-  for (const t of S.world.trees) {
-    const d = dist(S.player.x, S.player.y, t.x, t.y);
-    if (d < best) { best = d; tree = t; }
-  }
-  if (tree) {
-    S.player.x = tree.x - 34;
-    S.player.y = tree.y + 10;
-    S.player.dir = 1;
-    tree.hp = 2; // one chop already landed
-    tree.hitT = 0.4;
-    S.target = tree;
-  }
   S.player.hp = 86;
   S.player.hunger = 64;
   S.inv.wood = 7; S.inv.stone = 4; S.inv.berries = 3; S.inv.roast = 1;
   S.stats.wood = 9; S.stats.stone = 4; S.stats.berries = 5; S.stats.roast = 1; S.stats.built = 3;
   S.stats.time = 150 + 96;
+  // The camp stays home by the spawn clearing…
   placeNear(S, 'campfire', 96, 46);
   placeNear(S, 'shelter', -128, -36);
   placeNear(S, 'torch', 58, 92);
   // One shard already won on day 1; the other two still burn on the minimap.
   S.shards = 1;
   if (S.world.shards.length > 0) S.world.shards[0].taken = true;
-  S.floaters.push({ x: S.player.x + 16, y: S.player.y - 34, text: '+1 Wood', color: '#ffe9a8', life: 1 });
+  // …while the keeper has walked out to Moss's clearing, where the Hollow's
+  // herbalist is making her offer. Her first conversation stands open on
+  // the quest line.
+  const home = S.world.mossHome;
+  const m = S.npc.moss;
+  m.x = home.x - 2; m.y = home.y + 12;
+  m.tx = m.x; m.ty = m.y; m.wait = 5; m.dir = 1; m.moving = false;
+  S.player.x = home.x + 36;
+  S.player.y = home.y + 18;
+  S.player.dir = -1; // facing her
+  S.target = null;
+  S.nearNpc = { kind: 'moss' };
+  S.dialogue = {
+    name: 'MOSS', color: '#7dd87d', idx: 1, onDone: null,
+    lines: [
+      'Oh! A living keeper. I’m Moss — I gather what the Hollow still gives.',
+      'Bring me 3 berries for my pot, and I’ll share the old charm of this place.',
+    ],
+  };
 }
 
 export function stageEnd(S) {

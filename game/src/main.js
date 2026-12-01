@@ -67,6 +67,7 @@ const SFX = {
   death() { [330, 262, 196, 131].forEach((f, i) => this.tone(f, 0.4, { type: 'triangle', gain: 0.13, delay: i * 0.16 })); },
   shard() { [880, 1175, 1568].forEach((f, i) => this.tone(f, 0.22, { gain: 0.1, delay: i * 0.07 })); },
   win() { [523, 659, 784, 1047, 1319].forEach((f, i) => this.tone(f, 0.34, { type: 'triangle', gain: 0.11, delay: i * 0.11 })); },
+  blip() { this.tone(720, 0.055, { type: 'triangle', gain: 0.07 }); this.tone(990, 0.05, { type: 'triangle', gain: 0.05, delay: 0.045 }); },
 };
 
 // ---------------- state ----------------
@@ -78,9 +79,10 @@ const seedParam = params.get('seed');
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 function newRun(seed) {
+  const world = generateWorld(seed);
   return {
     mode: 'title', frozen: false, seed,
-    world: generateWorld(seed),
+    world,
     rng: new RNG('shades-' + seed),
     time: 0, day: 1, tod: 0.10, prevTod: 0.10,
     daylight: 1, darkness: 0, warm: 0,
@@ -88,8 +90,19 @@ function newRun(seed) {
       x: WORLD_W / 2, y: WORLD_H / 2, dir: 1, moving: false, walk: 0,
       hp: 100, hunger: 100, invuln: 0, actCd: 0,
     },
-    inv: { wood: 0, stone: 0, berries: 0, roast: 0 },
+    inv: { wood: 0, stone: 0, berries: 0, roast: 0, moonpetal: 0 },
     shards: 0,
+    charm: false, brooch: false,
+    dialogue: null, nearNpc: null,
+    npc: {
+      metMoss: false, questMoss: 'none', // none | active | done
+      metSera: false, questSera: 'none', seraTalk: 0,
+      moss: {
+        x: world.mossHome.x + 6, y: world.mossHome.y + 10,
+        tx: world.mossHome.x + 6, ty: world.mossHome.y + 10,
+        wait: 1.2, dir: -1, moving: false, walk: 0,
+      },
+    },
     structures: [], shades: [], particles: [], ambient: [], floaters: [],
     buildMode: null, ghost: null, target: null,
     nearFire: false, inShelter: false,
@@ -134,6 +147,210 @@ function burst(s, x, y, color, n = 7, speed = 60) {
       life: s.rng.range(0.3, 0.6), maxLife: 0.6, color, size: s.rng.range(2, 4.5),
     });
   }
+}
+
+// ---------------- the Hollow's people ----------------
+// Presence follows the light: Moss keeps daylight hours, Bram walks only the
+// night, and the Duchess holds court from dusk until the deep dark lifts.
+const mossPresent = (s) => !isNight(s);
+const bramPresent = (s) => isNight(s);
+const seraPresent = (s) => s.tod >= 0.46 && s.tod < 0.985;
+const bramPos = (s) => ({ x: s.world.beacon.x + 48, y: s.world.beacon.y + 18 });
+// The Ember Charm, once earned, makes the lantern burn a quarter brighter.
+const lanternR = (s) => LIGHT.lantern * (s.charm ? 1.25 : 1);
+
+const COMPASS = ['east', 'north-east', 'north', 'north-west', 'west', 'south-west', 'south', 'south-east'];
+function shardDirection(s) {
+  const b = s.world.beacon;
+  let best = null, bd = Infinity;
+  for (const sh of s.world.shards) {
+    if (sh.taken) continue;
+    const d = dist(b.x, b.y, sh.x, sh.y);
+    if (d < bd) { bd = d; best = sh; }
+  }
+  if (!best) return 'east';
+  const deg = ((Math.atan2(-(best.y - b.y), best.x - b.x) * 180) / Math.PI + 360) % 360;
+  return COMPASS[Math.round(deg / 45) % 8];
+}
+
+const TABLET_LINES = [
+  [
+    'Here stood the Ember Court, where the Hollow’s nobles kept the Long Flame burning through every winter of the world.',
+    'On the last night of the old age the Flame was not stolen, nor slain. One by one, its tenders simply stopped coming — and the dark walked in, like a tide through an open door.',
+    'What was scattered may be gathered. What was gathered may burn again. — cut by the last Keeper but one',
+  ],
+  [
+    'Bram was Keeper of the Hollow for forty years, and never once let the lantern die in his hands.',
+    'But when the Flame scattered into three shards, his courage scattered with it. He gathered none, and hid from the gathering.',
+    'The Hollow keeps him by the beacon still — too ashamed to leave, too weary to try. Speak gently of him. Speak gently to him.',
+  ],
+  [
+    'When the Court fled the dark, one duchess would not go. “A court is not its walls,” she said, and had her chair carried out to the ruins.',
+    'Seraphine keeps her court there still — brazier lit, fan in hand — waiting for a keeper worth tolerating.',
+    'The Shades were her courtiers once. They keep their distance from her. Mostly.',
+  ],
+];
+const SERA_ROTATE = [
+  'The Shades were courtiers once. Rude ones.',
+  'Bram still mopes by the beacon, I suppose. Some never learn to leave a stage.',
+  '…Your light is steadier than his was. Do not make me regret noticing.',
+];
+
+// ---------------- dialogue ----------------
+// While a dialogue is open the world holds its breath (update() is skipped);
+// E walks the lines, and the last E closes the box and runs its errand.
+function openDialogue(s, name, color, lines, onDone = null) {
+  s.dialogue = { name, color, lines, idx: 0, onDone };
+  SFX.blip();
+}
+function advanceDialogue(s) {
+  const d = s.dialogue;
+  if (!d) return;
+  d.idx++;
+  if (d.idx >= d.lines.length) {
+    s.dialogue = null;
+    s.player.actCd = Math.max(s.player.actCd, 0.25); // swallow the closing press
+    if (d.onDone) d.onDone(s);
+  } else {
+    SFX.blip();
+  }
+}
+
+function talkMoss(s) {
+  const n = s.npc;
+  if (!n.metMoss) {
+    openDialogue(s, 'MOSS', '#7dd87d', [
+      'Oh! A living keeper. I’m Moss — I gather what the Hollow still gives.',
+      'Bring me 3 berries for my pot, and I’ll share the old charm of this place.',
+    ], (st) => { st.npc.metMoss = true; st.npc.questMoss = 'active'; });
+    return;
+  }
+  if (n.questMoss === 'active') {
+    if (s.inv.berries >= 3) {
+      openDialogue(s, 'MOSS', '#7dd87d', [
+        'There — the Ember Charm. Your lantern will burn the brighter for it.',
+      ], (st) => {
+        st.inv.berries -= 3;
+        st.charm = true;
+        st.npc.questMoss = 'done';
+        burst(st, st.player.x, st.player.y - 14, '#ffb347', 14, 60);
+        addFloater(st, st.player.x, st.player.y - 44, 'Ember Charm — lantern +25%', '#ffd23d');
+        SFX.shard();
+      });
+    } else {
+      openDialogue(s, 'MOSS', '#7dd87d', [
+        'Three berries, keeper. The bushes by the pond are generous.',
+      ]);
+    }
+    return;
+  }
+  // the quest is done: her stew is always on, at two sticks a bowl
+  if (s.inv.wood >= 2) {
+    openDialogue(s, 'MOSS', '#7dd87d', [
+      'Two sticks of wood for a bowl of my stew, whenever you’re peckish.',
+    ], (st) => {
+      st.inv.wood -= 2;
+      st.player.hunger = 100;
+      st.player.hp = Math.min(100, st.player.hp + 10);
+      addFloater(st, st.player.x, st.player.y - 44, 'Moss’s stew — hunger restored', '#ffd98a');
+      SFX.eat();
+    });
+  } else {
+    openDialogue(s, 'MOSS', '#7dd87d', [
+      'No wood, no stew, keeper. Two sticks is all I ask.',
+    ]);
+  }
+}
+
+function talkBram(s) {
+  let stateLine;
+  if (s.shards >= 3) stateLine = 'Then finish it. Set the crown alight, and let an old man rest.';
+  else if (s.shards === 0) stateLine = 'Three shards I failed to gather. Do not fail as I did.';
+  else stateLine = `A shard sings to the ${shardDirection(s)} of here. Follow its voice before the dark deepens.`;
+  openDialogue(s, 'BRAM', '#c7d6ea', [
+    'You hold my lantern now, child of the Hollow.',
+    stateLine,
+  ]);
+}
+
+function talkSera(s) {
+  const n = s.npc;
+  if (!n.metSera) {
+    openDialogue(s, 'SERAPHINE', '#e56bb1', [
+      'Hmph. Another keeper? How the Hollow has fallen.',
+      'Still… your lantern has a certain persistence. I am Seraphine, Duchess of the Ember Court — retired, not ruined.',
+      'Bring me a dish fit for a duchess — roasted, warm, and sweet.',
+    ], (st) => { st.npc.metSera = true; st.npc.questSera = 'active'; });
+    return;
+  }
+  if (n.questSera === 'active') {
+    if (s.inv.roast >= 1) {
+      openDialogue(s, 'SERAPHINE', '#e56bb1', [
+        '…Acceptable. You may consider yourself tolerated, keeper.',
+      ], (st) => {
+        st.inv.roast -= 1;
+        st.brooch = true;
+        st.npc.questSera = 'done';
+        burst(st, st.player.x, st.player.y - 14, '#bfeaff', 14, 60);
+        addFloater(st, st.player.x, st.player.y - 44, 'Starlight Brooch — it points to the shards', '#cfe9ff');
+        SFX.shard();
+      });
+    } else {
+      openDialogue(s, 'SERAPHINE', '#e56bb1', [
+        'A duchess does not repeat herself. Roasted. Warm. Sweet.',
+      ]);
+    }
+    return;
+  }
+  const line = SERA_ROTATE[n.seraTalk % SERA_ROTATE.length];
+  openDialogue(s, 'SERAPHINE', '#e56bb1', [line], (st) => { st.npc.seraTalk++; });
+}
+
+function startTalk(s, near) {
+  if (near.kind === 'moss') talkMoss(s);
+  else if (near.kind === 'bram') talkBram(s);
+  else if (near.kind === 'sera') talkSera(s);
+  else if (near.kind === 'tablet') {
+    openDialogue(s, 'KEEPER’S TABLET', '#aab0b9', TABLET_LINES[near.tablet.id]);
+  }
+}
+
+function computeNearNpc(s) {
+  const p = s.player;
+  if (mossPresent(s) && dist(p.x, p.y, s.npc.moss.x, s.npc.moss.y) < 58) return { kind: 'moss' };
+  if (seraPresent(s)) {
+    const seat = s.world.pavilion.seat;
+    if (dist(p.x, p.y, seat.x, seat.y) < 64) return { kind: 'sera' };
+  }
+  if (bramPresent(s)) {
+    const bp = bramPos(s);
+    if (dist(p.x, p.y, bp.x, bp.y) < 58) return { kind: 'bram' };
+  }
+  for (const t of s.world.tablets) {
+    if (dist(p.x, p.y, t.x, t.y) < 58) return { kind: 'tablet', tablet: t };
+  }
+  return null;
+}
+
+// Moss potters about her clearing at herbalist speed, basket on her arm.
+function updateMoss(s, dt) {
+  const m = s.npc.moss, home = s.world.mossHome;
+  if (!mossPresent(s)) { m.moving = false; return; }
+  if (m.wait > 0) { m.wait -= dt; m.moving = false; return; }
+  const d = dist(m.x, m.y, m.tx, m.ty);
+  if (d < 4) {
+    m.wait = s.rng.range(1.6, 4.2);
+    const a = s.rng.range(0, Math.PI * 2), r = s.rng.range(8, 44);
+    m.tx = home.x + Math.cos(a) * r;
+    m.ty = home.y + Math.sin(a) * r * 0.8;
+    m.moving = false;
+    return;
+  }
+  m.moving = true;
+  m.dir = m.tx >= m.x ? 1 : -1;
+  m.x += ((m.tx - m.x) / d) * 26 * dt;
+  m.y += ((m.ty - m.y) / d) * 26 * dt;
+  m.walk += dt * 3.4;
 }
 
 // ---------------- interactions ----------------
@@ -183,9 +400,14 @@ function tryEatOrCook(s) {
     SFX.cook();
     return;
   }
-  const kind = s.inv.roast > 0 ? 'roast' : s.inv.berries > 0 ? 'berry' : null;
+  // F eats the best of what's carried: a roast first, then a moonpetal
+  // (which also mends), and raw berries last — they're worth more cooked,
+  // or traded to a certain herbalist.
+  const kind = s.inv.roast > 0 ? 'roast' : s.inv.moonpetal > 0 ? 'moonpetal' : s.inv.berries > 0 ? 'berry' : null;
   if (!kind) return;
-  s.inv[kind === 'roast' ? 'roast' : 'berries']--;
+  if (kind === 'roast') s.inv.roast--;
+  else if (kind === 'moonpetal') s.inv.moonpetal--;
+  else s.inv.berries--;
   const f = FOOD[kind];
   p.hunger = Math.min(100, p.hunger + f.hunger);
   p.hp = Math.min(100, p.hp + f.health);
@@ -255,8 +477,10 @@ function spawnShade(s) {
 
 function updateShades(s, dt) {
   const p = s.player;
+  const pav = s.world.pavilion;
   const lights = [
-    { x: p.x, y: p.y, r: LIGHT.lantern, burn: 4, push: 300 },
+    { x: p.x, y: p.y, r: lanternR(s), burn: 4, push: 300 },
+    { x: pav.brazier.x, y: pav.brazier.y, r: 122, burn: 11, push: 380 }, // the court's brazier never goes out
     ...s.structures.map((st) => st.kind === 'campfire'
       ? { x: st.x, y: st.y, r: LIGHT.campfire, burn: 11, push: 380 }
       : st.kind === 'torch'
@@ -354,13 +578,22 @@ function spawnAmbient(s) {
       });
     }
   }
+  if (s.rng.chance(0.22)) { // the pavilion brazier breathes embers too
+    const bz = s.world.pavilion.brazier;
+    s.ambient.push({
+      kind: 'ember', x: bz.x + s.rng.range(-6, 6), y: bz.y - 12,
+      vx: s.rng.range(-5, 5), vy: s.rng.range(-36, -20),
+      life: s.rng.range(0.6, 1.2), maxLife: 1.2, size: s.rng.range(1.3, 2.4),
+      phase: s.rng.range(0, 6.28),
+    });
+  }
   if (s.darkness > 0.45) { // fireflies keep their distance from every light
     let flies = 0;
     for (const a of s.ambient) if (a.kind === 'fly') flies++;
     if (flies < FIREFLY_MAX && s.rng.chance(0.25)) {
       const x = clamp(s.cam.x + s.rng.range(-40, VIEW_W + 40), 20, WORLD_W - 20);
       const y = clamp(s.cam.y + s.rng.range(-40, VIEW_H + 40), 20, WORLD_H - 20);
-      let clear = dist(x, y, p.x, p.y) > LIGHT.lantern + 46;
+      let clear = dist(x, y, p.x, p.y) > lanternR(s) + 46;
       if (clear) {
         for (const st of s.structures) {
           const r = st.kind === 'campfire' ? LIGHT.campfire : st.kind === 'torch' ? LIGHT.torch : LIGHT.shelter;
@@ -453,6 +686,8 @@ function update(s, dt) {
 
   // context
   s.target = nearestResource(s.world, p.x, p.y, INTERACT_RANGE);
+  s.nearNpc = computeNearNpc(s);
+  updateMoss(s, dt);
   s.nearFire = s.structures.some((st) => st.kind === 'campfire' && dist(p.x, p.y, st.x, st.y) < COOK_RANGE + st.r);
   s.inShelter = s.structures.some((st) => st.kind === 'shelter' && dist(p.x, p.y, st.x, st.y) < LIGHT.shelter);
   if (isNight(s) && s.inShelter) p.hp = Math.min(100, p.hp + SHELTER_HEAL * dt);
@@ -475,6 +710,19 @@ function update(s, dt) {
     }
   }
 
+  // moonpetals open only after dark: brush one and it comes away in your hand
+  if (isNight(s)) {
+    for (const mp of s.world.moonpetals) {
+      if (!mp.taken && dist(p.x, p.y, mp.x, mp.y) < 24) {
+        mp.taken = true;
+        s.inv.moonpetal++;
+        burst(s, mp.x, mp.y - 4, '#cfe0ff', 9, 44);
+        addFloater(s, mp.x, mp.y - 30, '+1 Moonpetal', '#dfe9ff');
+        SFX.pickup();
+      }
+    }
+  }
+
   // the win: all three shards, standing at the beacon, relight the Hollow
   if (s.shards >= 3 && dist(p.x, p.y, s.world.beacon.x, s.world.beacon.y) < 58) {
     s.mode = 'won';
@@ -487,8 +735,9 @@ function update(s, dt) {
     SFX.win();
   }
 
-  // actions
-  if (input.down('KeyE') && p.actCd <= 0 && s.target && !s.buildMode) doGather(s, s.target);
+  // actions — a person nearby outranks a pine tree: E talks first
+  if (input.wasPressed('KeyE') && !s.buildMode && s.nearNpc) startTalk(s, s.nearNpc);
+  else if (input.down('KeyE') && p.actCd <= 0 && s.target && !s.buildMode) doGather(s, s.target);
   if (input.wasPressed('KeyF') && !s.buildMode) tryEatOrCook(s);
 
   // building
@@ -501,10 +750,20 @@ function update(s, dt) {
     const wx = input.mouse.x + s.cam.x, wy = input.mouse.y + s.cam.y;
     s.ghost = ghostAt(s, wx, wy);
     if (input.mouse.clicked) placeStructure(s);
-  } else if (input.mouse.clicked && s.target) {
-    // click-to-gather: the click must land near the target resource
+  } else if (input.mouse.clicked) {
     const wx = input.mouse.x + s.cam.x, wy = input.mouse.y + s.cam.y;
-    if (dist(wx, wy, s.target.x, s.target.y) < 44 && p.actCd <= 0) doGather(s, s.target);
+    // clicking a person (or a tablet) talks, just as E does
+    let talked = false;
+    if (s.nearNpc) {
+      const nearPos = s.nearNpc.kind === 'moss' ? s.npc.moss
+        : s.nearNpc.kind === 'sera' ? s.world.pavilion.seat
+        : s.nearNpc.kind === 'bram' ? bramPos(s)
+        : s.nearNpc.tablet;
+      if (dist(wx, wy, nearPos.x, nearPos.y) < 48) { startTalk(s, s.nearNpc); talked = true; }
+    }
+    // click-to-gather: the click must land near the target resource
+    if (!talked && s.target
+      && dist(wx, wy, s.target.x, s.target.y) < 44 && p.actCd <= 0) doGather(s, s.target);
   }
 
   // shades
@@ -573,6 +832,10 @@ function updateCamera(s, dt) {
 function handleModeKeys() {
   if (input.wasPressed('KeyM')) { SFX.muted = !SFX.muted; }
   if (S.frozen) return;
+  if (S.dialogue) { // conversation first: E turns the page, nothing else moves
+    if (input.wasPressed('KeyE')) advanceDialogue(S);
+    return;
+  }
   if (S.mode === 'title') {
     if (input.wasPressed('Enter') || input.mouse.clicked) {
       SFX.ensure();
@@ -603,7 +866,8 @@ function frame(now) {
   handleModeKeys();
   S.time += dt;
   if (!S.frozen) {
-    if (S.mode === 'play') update(S, dt);
+    if (S.mode === 'play' && !S.dialogue) update(S, dt);
+    else if (S.mode === 'play') { /* dialogue open: the world holds its breath */ }
     else { // title / over / pause: keep embers and floaters drifting
       for (let i = S.particles.length - 1; i >= 0; i--) {
         const pt = S.particles[i];

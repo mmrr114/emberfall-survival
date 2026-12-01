@@ -24,6 +24,7 @@ export const COOK_RANGE = 68;
 export const FOOD = {
   berry: { hunger: 20, health: 0 },
   roast: { hunger: 42, health: 7 },
+  moonpetal: { hunger: 30, health: 20 },
 };
 
 export const HUNGER_DRAIN = { base: 0.42, sprint: 0.95, nightMul: 1.5 };
