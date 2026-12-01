@@ -5,7 +5,13 @@ const GAME_CODES = new Set([
   'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space',
   'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyF', 'KeyB', 'KeyP',
   'KeyM', 'KeyR', 'KeyQ', 'KeyX', 'KeyC', 'ShiftLeft', 'ShiftRight', 'Escape', 'Enter',
-  'Digit1', 'Digit2', 'Digit3',
+  'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6',
+  // the keeper's craft: J strikes, G works the campfire forge, K opens the
+  // skill tree, digits 7–9 finish the forge's rows — and the tree panel is
+  // read by letter, so its node keys ride along too
+  'KeyG', 'KeyH', 'KeyI', 'KeyJ', 'KeyK', 'KeyL', 'KeyN', 'KeyO',
+  'KeyT', 'KeyU', 'KeyV', 'KeyY', 'KeyZ',
+  'Digit7', 'Digit8', 'Digit9', 'Digit0',
 ]);
 
 export function createInput(canvas) {

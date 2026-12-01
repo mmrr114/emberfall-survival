@@ -70,12 +70,27 @@ export function stagePlay(S) {
   }];
   S.stagedCritters = [];
   S.dialogue = {
-    name: 'LUNARA', color: '#c9bff0', idx: 1, onDone: null,
+    name: 'LUNARA', color: '#c9bff0', idx: 1, onDone: null, npcId: 'lunara',
+    raceLine: 'Moon-Elf · Moon-Blessed',
     lines: [
       'The moon keeps what the sun forgets, keeper.',
       'Two moonpetals on my altar, and I will veil your lantern in moonlight.',
     ],
   };
+  // …and the keeper is no stranger to her anymore: the dialogue header
+  // wears the affinity the new systems track (Friend, two hearts showing).
+  S.affinity.lunara = 32;
+  // The keeper walks as a Warden in this scene, birthright blade in hand —
+  // the craft made visible: cloak dyed to the calling, the blade at the
+  // hip, and a swordsman's education already under way (Blade 35, a
+  // traveller's Bow 12), with a point banked against the Tree.
+  S.cls = 'warden';
+  // …and a nature to walk it with: Moon-Kissed for the altar's hour, and a
+  // Night Owl's thirst — the traits ride the same state the live game sets.
+  S.traits = ['moonkissed', 'nightowl'];
+  S.gear = { owned: { 'keeper-blade': true, 'keeper-cloak': true }, weapon: 'keeper-blade', armour: 'keeper-cloak', charm: null };
+  S.prof = { blade: 35, spear: 0, bow: 12, staff: 0, dagger: 0, hammer: 0 };
+  S.skillPts = 1;
 }
 
 export function stageEnd(S) {

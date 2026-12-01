@@ -4,7 +4,11 @@
 // lantern, campfires and shelters) give the day/night cycle its mood.
 import {
   VIEW_W, VIEW_H, WORLD_W, WORLD_H, LIGHT, COSTS, TITLE, SUBTITLE, STORY, OBJECTIVE,
-  EMBER_MAX, SURGE_CD, BIOME_NAMES, WEATHER_NAMES, LOST_ONES,
+  EMBER_MAX, SURGE_CD, BIOME_NAMES, WEATHER_NAMES, LOST_ONES, TERRITORY_R,
+  FACTIONS, NPC_SOCIAL, AFFINITY_IDS, affTierName, standingName,
+  CLASSES, CLASS_BY_ID, GEAR, GEAR_ORDER, WEAPON_TYPE_NAMES, WEAPON_TYPES,
+  ELEMENT_NAMES, ELEMENT_COLORS, SKILLS, TREE_BRANCHES, TREE_NODES, FORGE_PAGES,
+  RACES, NPC_RACE, NPC_TRAITS, TRAIT_BY_ID, PICKABLE_TRAITS, TRAIT_KEYS, LOST_RACE, keeperMaxHp,
 } from './config.js';
 import { biomeWeights } from './world.js';
 
@@ -43,7 +47,20 @@ const kaelithAbout = (S) => isNightTod(S.tod);
 const kaelithXY = (S) => S.world.kaelithStall.stand;
 const aureliaAbout = (S) => S.tod < 0.46 || S.tod >= 0.985;
 const aureliaXY = (S) => S.world.ruinedTower.perch;
+// The last two households, by the same clock as main.js: the fairy keeps
+// every hour but the deep of the night; the dragonborn, ember hours.
+const faylithAbout = (S) => S.tod < 0.72 || S.tod >= 0.985;
+const faylithXY = (S) => S.world.fairyGlade.stand;
+const kaidaAbout = (S) => S.tod >= 0.44;
+const kaidaXY = (S) => S.world.emberRoost.stand;
 const bloodMoon = (S) => S.day % 3 === 0;
+// The keeper's craft, read for display: the body's true size, and how much
+// of an arm's listed weight the hands may spend (the signature rule — the
+// same arithmetic main.js prices every blow with).
+const maxHpOfS = (S) => keeperMaxHp(S.cls, !!(S.tree && S.tree.sturdy), S.traits);
+const hasTraitS = (S, id) => (S.traits || []).includes(id);
+const isSigOf = (S, type) => !!((S.cls && CLASS_BY_ID[S.cls] && CLASS_BY_ID[S.cls].sig === type) || (S.secondSig || []).includes(type));
+const penaltyOf = (S, type) => (isSigOf(S, type) ? 0 : Math.round(45 * (1 - Math.min(100, (S.prof && S.prof[type]) || 0) / 100)));
 
 // ---- the baked lands --------------------------------------------------------
 // The four lands are painted once per world onto an offscreen canvas at low
@@ -154,6 +171,7 @@ export function draw(ctx, S) {
   drawPond(ctx, S, cam, dl);
   drawScatter(ctx, S, cam);
   drawGroundProps(ctx, S, cam);
+  drawTerritory(ctx, S, cam);
 
   // ---- world entities, depth-sorted by base y ----
   const drawables = [];
@@ -166,6 +184,7 @@ export function draw(ctx, S) {
     drawables.push({ y: S.world.beacon.y + 6, f: () => drawBeacon(ctx, S, cam) });
   }
   for (const sh of S.world.shards) if (!sh.taken && inView(sh.x, sh.y)) drawables.push({ y: sh.y, f: () => drawShard(ctx, S, sh, cam) });
+  for (const d of S.drops || []) if (inView(d.x, d.y)) drawables.push({ y: d.y, f: () => drawDrop(ctx, S, d, cam) });
   const hut = S.world.mossHome.hut;
   if (inView(hut.x, hut.y, 130)) drawables.push({ y: hut.y + 26, f: () => drawHut(ctx, S, cam) });
   for (const col of S.world.pavilion.columns) if (inView(col.x, col.y)) drawables.push({ y: col.y, f: () => drawColumn(ctx, S, col, cam) });
@@ -200,6 +219,10 @@ export function draw(ctx, S) {
         if (aureliaAbout(S)) drawAurelia(ctx, S, cam);
       },
     });
+    const fg = S.world.fairyGlade; // the glade: its ring of toadstools, drawn as one dreaming circle
+    if (inView(fg.x, fg.y, 130)) drawables.push({ y: fg.y + 10, f: () => drawFairyGlade(ctx, S, cam) });
+    const er = S.world.emberRoost; // the roost: spire and hoard, and the road between them
+    if (inView(er.x, er.y, 140)) drawables.push({ y: er.y + 12, f: () => drawEmberRoost(ctx, S, cam) });
   }
   for (const d of S.world.deadTrees) if (inView(d.x, d.y)) drawables.push({ y: d.y, f: () => drawDeadTree(ctx, S, d, cam) });
   for (const su of S.world.succulents) if (inView(su.x, su.y)) drawables.push({ y: su.y, f: () => drawSucculent(ctx, S, su, cam) });
@@ -234,10 +257,22 @@ export function draw(ctx, S) {
     const kp = kaelithXY(S);
     if (inView(kp.x, kp.y)) drawables.push({ y: kp.y, f: () => drawKaelith(ctx, S, cam) });
   }
+  if (faylithAbout(S)) {
+    const fp = faylithXY(S);
+    if (inView(fp.x, fp.y)) drawables.push({ y: fp.y, f: () => drawFaylith(ctx, S, cam) });
+  }
+  if (kaidaAbout(S)) {
+    const kp2 = kaidaXY(S);
+    if (inView(kp2.x, kp2.y)) drawables.push({ y: kp2.y, f: () => drawKaida(ctx, S, cam) });
+  }
   for (const sh of S.shades) if (inView(sh.x, sh.y)) drawables.push({
     y: sh.y,
     f: () => sh.kind === 'wraith' ? drawWraith(ctx, S, sh, cam)
       : sh.kind === 'lurker' ? drawLurker(ctx, S, sh, cam)
+      : sh.kind === 'revenant' ? drawRevenant(ctx, S, sh, cam)
+      : sh.kind === 'stinger' ? drawStinger(ctx, S, sh, cam)
+      : sh.kind === 'spitter' ? drawSpitter(ctx, S, sh, cam)
+      : sh.kind === 'hulk' ? drawHulk(ctx, S, sh, cam)
       : drawShade(ctx, S, sh, cam),
   });
   if (S.lostActive && inView(S.lostActive.x, S.lostActive.y)) {
@@ -265,6 +300,7 @@ export function draw(ctx, S) {
   drawBolts(ctx, S, cam);
   drawProjectiles(ctx, S, cam);
   drawSurgeRing(ctx, S, cam);
+  drawSkillFx(ctx, S, cam);
   drawBroochSparkle(ctx, S);
   drawWeather(ctx, S);
   if (S.dawnFlash > 0.01) { // the Sunshard Glass, spending itself into morning
@@ -288,6 +324,8 @@ export function draw(ctx, S) {
 
   // ---- screens & HUD ----
   if (S.mode === 'title') { drawHUD(ctx, S); drawTitle(ctx, S); }
+  else if (S.mode === 'class') { drawHUD(ctx, S); drawClassSelect(ctx, S); }
+  else if (S.mode === 'traits') { drawHUD(ctx, S); drawTraitSelect(ctx, S); }
   else if (S.mode === 'over') { drawGameOver(ctx, S); }
   else if (S.mode === 'won') { drawVictory(ctx, S); }
   else {
@@ -297,6 +335,7 @@ export function draw(ctx, S) {
   drawToast(ctx, S);
   if (S.dialogue) drawDialogue(ctx, S);
   if (S.panel && (S.mode === 'play' || S.mode === 'pause')) drawStatusPanel(ctx, S);
+  if (S.treeOpen && (S.mode === 'play' || S.mode === 'pause')) drawSkillTree(ctx, S);
 }
 
 function drawPond(ctx, S, cam, dl) {
@@ -701,6 +740,10 @@ function drawGroundProps(ctx, S, cam) {
     patch(ks.x, ks.y, 64, 38, 'rgba(44,52,38,0.45)', 'rgba(56,62,44,0.3)');
     const tw = S.world.ruinedTower;
     patch(tw.x, tw.y, 76, 42, 'rgba(120,124,130,0.4)', 'rgba(104,108,114,0.3)');
+    const fg = S.world.fairyGlade; // the glade's ground glows faintly green-gold, even by day
+    patch(fg.x, fg.y, 58, 34, 'rgba(126,166,84,0.35)', 'rgba(168,196,104,0.25)');
+    const er = S.world.emberRoost; // ash and old cinder, trodden flat by one careful dragon
+    patch(er.x, er.y, 66, 38, 'rgba(96,74,58,0.4)', 'rgba(80,60,46,0.3)');
   }
   // the fen's mushrooms, unlit by day — their glow waits for the dark pass
   for (const mu of S.world.mushrooms) {
@@ -992,6 +1035,15 @@ function drawBram(ctx, S, cam) {
   ctx.moveTo(x - 10, y + 12); ctx.quadraticCurveTo(x - 10.5, y - 12, x - 5, y - 15.5);
   ctx.lineTo(x + 5, y - 15.5); ctx.quadraticCurveTo(x + 10.5, y - 12, x + 10, y + 12);
   ctx.quadraticCurveTo(x, y + 15, x - 10, y + 12); ctx.fill();
+  // the cloak's hem never quite settles: three wisps of the man, trailing
+  ctx.strokeStyle = '#aebfd4'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+  for (const ox of [-6, 0, 6]) {
+    const wob = Math.sin(S.time * 2.2 + ox * 1.3) * 1.6;
+    ctx.beginPath();
+    ctx.moveTo(x + ox, y + 12.6);
+    ctx.quadraticCurveTo(x + ox + wob, y + 17, x + ox + wob * 1.7, y + 20 + Math.sin(S.time * 3 + ox * 2) * 1.4);
+    ctx.stroke();
+  }
   ctx.fillStyle = '#cdd9e8'; // hood
   ctx.beginPath(); ctx.arc(x, y - 18.5, 8, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#eef3fa'; // face
@@ -1153,6 +1205,12 @@ function drawYuki(ctx, S, cam) {
   }
   ctx.fillStyle = '#fff3c4';
   ctx.beginPath(); ctx.arc(bx - 0.6, by - 7, 0.7, 0, Math.PI * 2); ctx.fill();
+  // now and then the bell catches the frost-light, and answers it
+  const btw = hash(Math.floor(S.time * 1.4) + 77);
+  if (btw > 0.62) {
+    ctx.fillStyle = `rgba(230,242,255,${(btw - 0.3).toFixed(3)})`;
+    ctx.beginPath(); ctx.arc(bx + 3.6, by - 8.6, 1.4, 0, Math.PI * 2); ctx.fill();
+  }
 }
 
 // ---------------- Sally's scavenger camp ----------------
@@ -1807,6 +1865,276 @@ function drawAurelia(ctx, S, cam) {
   ctx.fillRect(x + 1.3, y - 17.6 - bob, 1.9, 1.2);
 }
 
+// ---------------- the fairy's glade ----------------
+// A ring of pale toadstools and standing stones around a dreaming centre:
+// the Glimmer Court's whole architecture, at mushroom scale.
+function drawFairyGlade(ctx, S, cam) {
+  const g = S.world.fairyGlade;
+  const x = g.x - cam.x, y = g.y - cam.y;
+  // a woven arch of two bent saplings over the queen's standing place
+  ctx.strokeStyle = '#5d7a3a'; ctx.lineWidth = 2.6; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(x - 17, y + 8); ctx.quadraticCurveTo(x - 15, y - 26, x - 1, y - 30); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x + 19, y + 8); ctx.quadraticCurveTo(x + 17, y - 26, x + 3, y - 30); ctx.stroke();
+  ctx.fillStyle = '#7fae4e';
+  for (const [ox, oy] of [[-13, -24], [-6, -28], [4, -28], [12, -24], [0, -30]]) {
+    ctx.beginPath(); ctx.ellipse(x + ox, y + oy, 3.4, 2.1, 0.4, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = '#e58bb1'; // blossom caught in the weave
+  for (const [ox, oy] of [[-10, -26], [7, -27], [1, -24]]) {
+    ctx.beginPath(); ctx.arc(x + ox, y + oy, 1.5, 0, Math.PI * 2); ctx.fill();
+  }
+  // the ring itself: toadstools with ember-warm caps, and fireflies at rest
+  for (const st of g.ring) {
+    const sx = st.x - cam.x, sy = st.y - cam.y;
+    ctx.strokeStyle = '#e8e2d0'; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.moveTo(sx, sy + 2); ctx.lineTo(sx, sy - 3 * st.s); ctx.stroke();
+    ctx.fillStyle = '#d86a8a';
+    ctx.beginPath(); ctx.arc(sx, sy - 3 * st.s, 3.6 * st.s, Math.PI, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#f7c8e8';
+    ctx.beginPath(); ctx.arc(sx - 1.2 * st.s, sy - 4.4 * st.s, 0.8, 0, Math.PI * 2); ctx.fill();
+    const tw = hash(st.phase * 57 + Math.floor(S.time * 1.3));
+    if (tw > 0.5) { // a firefly, blinking on its stone like a held breath
+      ctx.fillStyle = `rgba(216,247,154,${(tw - 0.2).toFixed(3)})`;
+      ctx.beginPath(); ctx.arc(sx + 4.4 * st.s, sy - 5.4 * st.s, 1.3, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  // the dreaming centre: a flat stone the size of a dinner plate, mossed
+  ctx.fillStyle = '#8d9299';
+  ctx.beginPath(); ctx.ellipse(x, y + 7, 11, 4.4, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(84,120,58,0.7)';
+  ctx.beginPath(); ctx.ellipse(x - 2, y + 6, 6, 2.6, 0.3, 0, Math.PI * 2); ctx.fill();
+}
+
+// Faylith, queen of the Glimmer Court: smaller than anyone's dignity
+// expects, winged twice over, and lit from within like a held firefly.
+function drawFaylith(ctx, S, cam) {
+  const fp = faylithXY(S);
+  const x = fp.x - cam.x, y = fp.y - cam.y;
+  const bob = Math.sin(S.time * 2.1 + 0.7) * 2.2 - 2; // she hovers; the ground is a rumour
+  ctx.fillStyle = 'rgba(20,26,16,0.20)';
+  ctx.beginPath(); ctx.ellipse(x, y + 11, 9, 3, 0, 0, Math.PI * 2); ctx.fill();
+  const glow = ctx.createRadialGradient(x, y - 10 + bob, 1, x, y - 10 + bob, 26);
+  glow.addColorStop(0, 'rgba(247,200,232,0.34)');
+  glow.addColorStop(1, 'rgba(247,200,232,0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath(); ctx.arc(x, y - 10 + bob, 26, 0, Math.PI * 2); ctx.fill();
+  ctx.save();
+  ctx.translate(x, y + bob);
+  ctx.scale(0.85, 0.85);
+  // two pairs of wings, glass-pale, beating too fast for dignity
+  const flap = Math.sin(S.time * 24) * 0.5;
+  ctx.fillStyle = 'rgba(240,250,255,0.55)';
+  for (const sgn of [-1, 1]) {
+    ctx.save();
+    ctx.translate(sgn * 3, -13);
+    ctx.rotate(sgn * (-0.55 - flap * 0.45));
+    ctx.beginPath(); ctx.ellipse(sgn * 6.4, 0, 7, 2.6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    ctx.save();
+    ctx.translate(sgn * 2.6, -8);
+    ctx.rotate(sgn * (-0.25 - flap * 0.4));
+    ctx.beginPath(); ctx.ellipse(sgn * 4.6, 0, 4.8, 1.9, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+  // a dress of layered petals, pink over cream, with a gold sash of office
+  ctx.fillStyle = '#e58bb1';
+  ctx.beginPath();
+  ctx.moveTo(-4.6, -11); ctx.lineTo(4.6, -11);
+  ctx.lineTo(8.8, 5); ctx.lineTo(-8.8, 5);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#f7c8e8';
+  ctx.beginPath();
+  ctx.moveTo(-4.6, -11); ctx.lineTo(-1, -11); ctx.lineTo(-3.4, 5); ctx.lineTo(-8.8, 5);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#f2d06b';
+  for (let i = -2; i <= 2; i++) { // the petal hem, overlapping like scales of a flower
+    ctx.beginPath(); ctx.ellipse(i * 3.6, 5.4, 2.4, 1.7, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.strokeStyle = '#d8b25c'; ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.moveTo(-4.4, -5.4); ctx.lineTo(4.4, -5.4); ctx.stroke();
+  ctx.fillStyle = '#f4ddc4'; // bare arms, and feet that have never once touched mud
+  ctx.fillRect(-6.8, -10, 2.4, 6.4);
+  ctx.fillRect(4.4, -10, 2.4, 6.4);
+  ctx.fillRect(-3.4, 5, 2.6, 5.4);
+  ctx.fillRect(0.9, 5, 2.6, 5.4);
+  // golden hair in two long falls, and a crown of living blossom
+  ctx.fillStyle = '#f7d774';
+  ctx.beginPath(); ctx.arc(0, -16.4, 5.4, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#eec95e';
+  ctx.fillRect(-5.6, -16.4, 2.3, 10);
+  ctx.fillRect(3.3, -16.4, 2.3, 10);
+  ctx.fillStyle = '#f4ddc4';
+  ctx.beginPath(); ctx.arc(0, -15.6, 4.4, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#e58bb1';
+  for (let i = -2; i <= 2; i++) {
+    ctx.beginPath(); ctx.arc(i * 2.7, -20.6 - Math.abs(i) * -0.4, 1.6, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = '#f7b731';
+  ctx.beginPath(); ctx.arc(0, -20.8, 1.2, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#7a2d4d'; // dark-rose eyes, ancient and entirely unfooled
+  ctx.fillRect(-2.9, -16, 1.7, 1.1);
+  ctx.fillRect(1.2, -16, 1.7, 1.1);
+  // the wand: a hazel switch tipped with a star that spends sparks
+  const wx = 9.6, wy = -4 + Math.sin(S.time * 2.6) * 0.7;
+  ctx.strokeStyle = '#8a613c'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(5.4, -6); ctx.lineTo(wx, wy); ctx.stroke();
+  ctx.fillStyle = '#ffe98a';
+  ctx.save();
+  ctx.translate(wx + 1.6, wy - 1.6);
+  ctx.rotate(S.time * 1.8);
+  for (let i = 0; i < 4; i++) {
+    ctx.rotate(Math.PI / 2);
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(1.1, -3.4); ctx.lineTo(-1.1, -3.4); ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+  ctx.restore();
+}
+
+// ---------------- the dragonborn's roost ----------------
+// A basalt spire with fire in its seams, and a hoard kept the way dragons
+// keep everything: in the open, where wanting it is its own warning.
+function drawEmberRoost(ctx, S, cam) {
+  const r = S.world.emberRoost;
+  const sx = r.spire.x - cam.x, sy = r.spire.y - cam.y;
+  shadow(ctx, sx, sy + 12, 20, 6);
+  // the spire: stacked, tapering basalt, cracked with slow ember light
+  ctx.fillStyle = '#4c4440';
+  ctx.beginPath();
+  ctx.moveTo(sx - 15, sy + 12); ctx.lineTo(sx + 15, sy + 12); ctx.lineTo(sx + 8, sy - 18); ctx.lineTo(sx - 7, sy - 30); ctx.lineTo(sx - 12, sy - 16);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#5d534c';
+  ctx.beginPath();
+  ctx.moveTo(sx - 15, sy + 12); ctx.lineTo(sx - 2, sy + 12); ctx.lineTo(sx - 3, sy - 24); ctx.lineTo(sx - 7, sy - 30); ctx.lineTo(sx - 12, sy - 16);
+  ctx.closePath(); ctx.fill();
+  const fl = 0.7 + Math.sin(S.time * 3.1 + r.x) * 0.3;
+  ctx.strokeStyle = `rgba(255,${120 + Math.round(fl * 60)},40,${(0.55 + fl * 0.35).toFixed(3)})`;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(sx - 6, sy + 8); ctx.lineTo(sx - 2, sy - 4); ctx.lineTo(sx - 4, sy - 16); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(sx + 7, sy + 6); ctx.lineTo(sx + 3, sy - 6); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(sx - 2, sy - 4); ctx.lineTo(sx + 4, sy - 10); ctx.stroke();
+  // the perch ledge, worn smooth by one sitter
+  ctx.fillStyle = '#6a5f57';
+  ctx.beginPath(); ctx.ellipse(sx + 3, sy - 27, 8, 3, 0, 0, Math.PI * 2); ctx.fill();
+  // the hoard: gold-warm stones, old coins of no country, and gems
+  const hx = r.hoard.x - cam.x, hy = r.hoard.y - cam.y;
+  shadow(ctx, hx, hy + 6, 17, 5);
+  ctx.fillStyle = '#a8842e';
+  ctx.beginPath(); ctx.ellipse(hx, hy + 3, 16, 6, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#c9a227';
+  ctx.beginPath(); ctx.ellipse(hx - 3, hy + 1, 11, 5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#e3b93c';
+  for (const [ox, oy] of [[-8, 2], [0, -1], [7, 2], [-3, 4], [4, 5]]) {
+    ctx.beginPath(); ctx.arc(hx + ox, hy + oy, 1.7, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = '#e0564b';
+  ctx.beginPath(); ctx.arc(hx + 2, hy - 2.4, 1.6, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#5fc6c0';
+  ctx.beginPath(); ctx.arc(hx - 6, hy - 0.6, 1.4, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#cdbcf5';
+  ctx.beginPath(); ctx.arc(hx + 8, hy + 0.4, 1.3, 0, Math.PI * 2); ctx.fill();
+}
+
+// Kaida of the Ember Kin: tall, horned and scaled, with ember in her seams
+// and a century of other people's tribute worn as jewellery.
+function drawKaida(ctx, S, cam) {
+  const kp = kaidaXY(S);
+  const x = kp.x - cam.x, y = kp.y - cam.y;
+  const bob = Math.sin(S.time * 1.4 + 3) * 0.7;
+  shadow(ctx, x, y + 12, 13, 4.4);
+  ctx.save();
+  ctx.translate(x, y + bob);
+  ctx.scale(1.06, 1.06);
+  // the tail first, behind everything: ridged, spade-tipped, and entirely
+  // capable of having opinions of its own
+  const sway = Math.sin(S.time * 1.9) * 2.2;
+  ctx.strokeStyle = '#8a4632'; ctx.lineWidth = 3.4; ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-4, 6); ctx.quadraticCurveTo(-13, 9, -16 + sway, 3);
+  ctx.quadraticCurveTo(-17 + sway, -1, -14 + sway, -3);
+  ctx.stroke();
+  ctx.fillStyle = '#6e3524';
+  ctx.beginPath();
+  ctx.moveTo(-14 + sway, -6.4); ctx.lineTo(-11 + sway, -1.4); ctx.lineTo(-17 + sway, -1.2);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#c9552e'; // ridge plates along its spine
+  for (const [ox, oy] of [[-8, 6.4], [-12, 6.8], [-15, 4.6]]) {
+    ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(ox + 1.8, oy - 2.6); ctx.lineTo(ox + 3.4, oy); ctx.closePath(); ctx.fill();
+  }
+  // legs in dark hide, clawed feet planted like a claim
+  ctx.fillStyle = '#4a3430';
+  ctx.fillRect(-5.6, 2, 4.2, 9);
+  ctx.fillRect(1.6, 2, 4.2, 9);
+  ctx.fillStyle = '#d8cfc0';
+  for (const sgn of [-1, 1]) for (let i = -1; i <= 1; i++) {
+    ctx.beginPath();
+    ctx.moveTo(sgn * 3.4 + i * 1.8 - 0.7, 11); ctx.lineTo(sgn * 3.4 + i * 1.8, 13.4); ctx.lineTo(sgn * 3.4 + i * 1.8 + 0.7, 11);
+    ctx.closePath(); ctx.fill();
+  }
+  // the scaled torso: ember-red plates in overlapping arcs, gold at the rim
+  ctx.fillStyle = '#a03d26';
+  ctx.beginPath();
+  ctx.moveTo(-6.4, -13); ctx.lineTo(6.4, -13);
+  ctx.lineTo(8.8, 4); ctx.lineTo(-8.8, 4);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(60,18,10,0.55)'; ctx.lineWidth = 1.1;
+  for (let r2 = 0; r2 < 3; r2++) {
+    for (let c2 = -2; c2 <= 2; c2++) {
+      ctx.beginPath(); ctx.arc(c2 * 3.4 + (r2 % 2 ? 1.7 : 0), -8 + r2 * 4.6, 2.3, 0.15, Math.PI - 0.15); ctx.stroke();
+    }
+  }
+  ctx.strokeStyle = '#d8b25c'; ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.moveTo(-6.2, -12.6); ctx.lineTo(6.2, -12.6); ctx.stroke();
+  // one shoulder guard of black basalt, cracked with the same slow fire
+  ctx.fillStyle = '#3f3835';
+  ctx.beginPath(); ctx.ellipse(8.2, -12.4, 4.6, 3.4, 0.4, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = `rgba(255,150,60,${(0.6 + Math.sin(S.time * 3.4) * 0.25).toFixed(3)})`; ctx.lineWidth = 1.1;
+  ctx.beginPath(); ctx.moveTo(6, -13.6); ctx.lineTo(8.6, -11.4); ctx.lineTo(10.6, -12.4); ctx.stroke();
+  // arms: scaled to the elbow, bare and ringed with tribute below it
+  ctx.fillStyle = '#b85c38';
+  ctx.fillRect(-9.2, -12, 3, 8);
+  ctx.fillRect(6.2, -12, 3, 8);
+  ctx.strokeStyle = '#e3b93c'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(-9.2, -5.4); ctx.lineTo(-6.2, -5.4); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(6.2, -7.4); ctx.lineTo(9.2, -7.4); ctx.stroke();
+  ctx.fillStyle = '#8a4632'; // the clawed gauntlet hand, resting open — for now
+  for (let i = -1; i <= 1; i++) {
+    ctx.beginPath();
+    ctx.moveTo(7.7 + i * 1.7 - 0.6, -4); ctx.lineTo(7.7 + i * 1.7, -1.4); ctx.lineTo(7.7 + i * 1.7 + 0.6, -4);
+    ctx.closePath(); ctx.fill();
+  }
+  // dark red hair in a high tail, and the horns: basalt, ember-tipped,
+  // curving back like a drawn argument
+  ctx.fillStyle = '#6e1f16';
+  ctx.beginPath(); ctx.arc(0, -18.6, 5.8, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(2.4, -23); ctx.quadraticCurveTo(8.6, -18, 7.2, -6);
+  ctx.quadraticCurveTo(5.4, -12, 3.4, -17);
+  ctx.closePath(); ctx.fill();
+  for (const sgn of [-1, 1]) {
+    ctx.strokeStyle = '#3a3230'; ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(sgn * 4.4, -21.4);
+    ctx.quadraticCurveTo(sgn * 9.4, -23.4, sgn * 10.4, -18.4);
+    ctx.stroke();
+    ctx.fillStyle = '#ff7a30';
+    ctx.beginPath(); ctx.arc(sgn * 10.4, -18.2, 1.2, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = '#c98a5e'; // her face: scaled at the temples, unbothered
+  ctx.beginPath(); ctx.arc(0, -17.6, 4.9, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#a03d26';
+  for (const sgn of [-1, 1]) {
+    ctx.beginPath(); ctx.arc(sgn * 4.3, -18.8, 1.15, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(sgn * 4.5, -16.6, 0.95, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = '#ffb347'; // ember eyes: gold, slit, and patient
+  ctx.fillRect(-3, -18.2, 1.9, 1.5);
+  ctx.fillRect(1.2, -18.2, 1.9, 1.5);
+  ctx.fillStyle = '#2a1408';
+  ctx.fillRect(-2.4, -18.2, 0.7, 1.5);
+  ctx.fillRect(1.8, -18.2, 0.7, 1.5);
+  ctx.restore();
+}
+
 // Four quiet neighbours, one to a land. All flee; none can be touched.
 function drawCritter(ctx, S, c, cam) {
   const x = c.x - cam.x, y = c.y - cam.y;
@@ -1948,6 +2276,46 @@ function drawPip(ctx, S, cam) {
   }
 }
 
+// ---------------- the keeper's claim, drawn on the ground --------------------
+// Territory is a breath of warmth on the land itself: within reach of a
+// campfire, a lean-to or a sentry brazier the ground is a little less the
+// night's, and the claim's edge is stitched in faint gold so the keeper can
+// see where their world ends. Overlapping claims simply breathe together.
+const TERRITORY_ANCHOR_KINDS = new Set(['campfire', 'shelter', 'brazier']);
+function drawTerritory(ctx, S, cam) {
+  for (const st of S.structures) {
+    if (!TERRITORY_ANCHOR_KINDS.has(st.kind)) continue;
+    const x = st.x - cam.x, y = st.y - cam.y;
+    if (x < -TERRITORY_R || x > VIEW_W + TERRITORY_R || y < -TERRITORY_R || y > VIEW_H + TERRITORY_R) continue;
+    const g = ctx.createRadialGradient(x, y, TERRITORY_R * 0.25, x, y, TERRITORY_R);
+    g.addColorStop(0, 'rgba(255,190,100,0.055)');
+    g.addColorStop(0.8, 'rgba(255,180,90,0.038)');
+    g.addColorStop(1, 'rgba(255,180,90,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, TERRITORY_R, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = `rgba(255,205,120,${(0.05 + S.darkness * 0.10).toFixed(3)})`;
+    ctx.setLineDash([4, 10]);
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(x, y, TERRITORY_R, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+}
+
+// A work the night has bitten wears its remaining strength in a thin bar —
+// the keeper should be able to read their walls at a glance, mid-siege.
+function drawStructHp(ctx, S, st, x, y) {
+  if (st.hp === undefined || st.maxHp === undefined || st.hp >= st.maxHp) return;
+  const w = 34, bx = x - w / 2;
+  const by = y - (st.kind === 'shelter' ? 50 : st.kind === 'brazier' ? 46 : 38);
+  rr(ctx, bx, by, w, 4.5, 2.2);
+  ctx.fillStyle = 'rgba(8,10,14,0.6)'; ctx.fill();
+  const frac = Math.max(0, st.hp / st.maxHp);
+  if (frac > 0) {
+    rr(ctx, bx + 0.8, by + 0.8, (w - 1.6) * frac, 2.9, 1.4);
+    ctx.fillStyle = frac > 0.45 ? '#a8d86a' : '#e0564b'; ctx.fill();
+  }
+}
+
 function drawStructure(ctx, S, st, cam) {
   const x = st.x - cam.x, y = st.y - cam.y;
   if (st.kind === 'torch') {
@@ -1968,6 +2336,7 @@ function drawStructure(ctx, S, st, cam) {
     ctx.quadraticCurveTo(x, y - 17, x - 2.4, y - 19); ctx.fill();
     ctx.fillStyle = '#ffe9a8';
     ctx.beginPath(); ctx.arc(x, y - 19, 1.4, 0, Math.PI * 2); ctx.fill();
+    drawStructHp(ctx, S, st, x, y);
     return;
   }
   if (st.kind === 'campfire') {
@@ -1991,6 +2360,76 @@ function drawStructure(ctx, S, st, cam) {
     ctx.quadraticCurveTo(x, y + 4, x - 4.5, y + 1); ctx.fill();
     ctx.fillStyle = '#ffe9a8';
     ctx.beginPath(); ctx.arc(x, y, 2.2, 0, Math.PI * 2); ctx.fill();
+  } else if (st.kind === 'wall') {
+    // a barricade of lashed logs: two courses, two posts, and no welcome.
+    // As the night bites it, the courses darken and the cracks show.
+    shadow(ctx, x, y + 5, 20, 5);
+    const dmg = st.hp !== undefined && st.maxHp ? Math.max(0, st.hp / st.maxHp) : 1;
+    ctx.fillStyle = dmg < 0.35 ? '#5a4028' : '#6e5133';
+    rr(ctx, x - 19, y - 12, 38, 8, 4); ctx.fill();
+    ctx.fillStyle = dmg < 0.35 ? '#684a2c' : '#7d5c39';
+    rr(ctx, x - 19, y - 4, 38, 8, 4); ctx.fill();
+    ctx.fillStyle = '#4e351d'; // the posts stand a little prouder than the courses
+    ctx.fillRect(x - 16, y - 17, 6, 24);
+    ctx.fillRect(x + 10, y - 17, 6, 24);
+    ctx.strokeStyle = '#a8895a'; ctx.lineWidth = 1.6; ctx.lineCap = 'round'; // rope lashings
+    ctx.beginPath(); ctx.moveTo(x - 16, y - 13); ctx.lineTo(x - 10, y - 5); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x + 10, y - 13); ctx.lineTo(x + 16, y - 5); ctx.stroke();
+    if (dmg < 0.6) { // splintered: dark cracks crawling across the wood
+      ctx.strokeStyle = 'rgba(28,18,8,0.75)'; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.moveTo(x - 7, y - 4); ctx.lineTo(x - 2, y + 2); ctx.lineTo(x - 6, y + 3.4); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x + 5, y - 12); ctx.lineTo(x + 9, y - 6); ctx.stroke();
+    }
+    if (dmg < 0.3) {
+      ctx.beginPath(); ctx.moveTo(x + 1, y - 3); ctx.lineTo(x + 3, y + 3); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x - 13, y - 11); ctx.lineTo(x - 9, y - 5); ctx.stroke();
+    }
+  } else if (st.kind === 'spikes') {
+    // a low frame of sharpened stakes: bright teeth while the trap is
+    // hungry, snapped grey stubs for every bite it has already spent
+    shadow(ctx, x, y + 3, 16, 4);
+    ctx.fillStyle = '#4c3a22';
+    rr(ctx, x - 15, y - 3, 30, 7, 3); ctx.fill();
+    const teeth = st.charges === undefined ? 6 : st.charges;
+    for (let i = 0; i < 6; i++) {
+      const tx = x - 12.5 + i * 5;
+      if (i < teeth) {
+        ctx.fillStyle = '#c8ccd4';
+        ctx.beginPath(); ctx.moveTo(tx - 2.2, y - 2); ctx.lineTo(tx, y - 11); ctx.lineTo(tx + 2.2, y - 2); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#eef1f5';
+        ctx.beginPath(); ctx.moveTo(tx - 0.8, y - 6); ctx.lineTo(tx, y - 11); ctx.lineTo(tx + 0.8, y - 6); ctx.closePath(); ctx.fill();
+      } else {
+        ctx.fillStyle = '#5a5148';
+        ctx.beginPath(); ctx.moveTo(tx - 2, y - 2); ctx.lineTo(tx, y - 5); ctx.lineTo(tx + 2, y - 2); ctx.closePath(); ctx.fill();
+      }
+    }
+  } else if (st.kind === 'brazier') {
+    // the sentry: an iron bowl on three legs over a stone foot, burning
+    // taller than any torch — the keeper's flag planted against the night
+    shadow(ctx, x, y + 5, 15, 4.5);
+    ctx.strokeStyle = '#33373d'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+    for (const sgn of [-1, 0, 1]) {
+      ctx.beginPath(); ctx.moveTo(x + sgn * 3, y - 12); ctx.lineTo(x + sgn * 9, y + 5); ctx.stroke();
+    }
+    ctx.fillStyle = '#7c8288';
+    ctx.beginPath(); ctx.ellipse(x, y + 5, 12, 3.6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#3a3f45'; // the bowl, wide enough to hold a small sun
+    ctx.beginPath();
+    ctx.moveTo(x - 13, y - 19); ctx.lineTo(x + 13, y - 19); ctx.lineTo(x + 9, y - 11);
+    ctx.quadraticCurveTo(x, y - 7, x - 9, y - 11); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#23262b';
+    ctx.beginPath(); ctx.ellipse(x, y - 18.4, 12.4, 3, 0, 0, Math.PI * 2); ctx.fill();
+    const fl = 1 + Math.sin(S.time * 10 + st.x * 1.3) * 0.13 + Math.sin(S.time * 21) * 0.06;
+    ctx.fillStyle = '#e86a17';
+    ctx.beginPath();
+    ctx.moveTo(x - 8, y - 17); ctx.quadraticCurveTo(x, y - 40 * fl, x + 8, y - 17);
+    ctx.quadraticCurveTo(x, y - 13.5, x - 8, y - 17); ctx.fill();
+    ctx.fillStyle = '#f7b731';
+    ctx.beginPath();
+    ctx.moveTo(x - 4.5, y - 17); ctx.quadraticCurveTo(x, y - 30 * fl, x + 4.5, y - 17);
+    ctx.quadraticCurveTo(x, y - 14.5, x - 4.5, y - 17); ctx.fill();
+    ctx.fillStyle = '#ffe9a8';
+    ctx.beginPath(); ctx.arc(x, y - 17.5, 2, 0, Math.PI * 2); ctx.fill();
   } else { // shelter — a lean-to
     shadow(ctx, x, y + 5, 46, 9);
     ctx.fillStyle = '#8a6f4d';
@@ -2022,6 +2461,7 @@ function drawStructure(ctx, S, st, cam) {
       ctx.setLineDash([]);
     }
   }
+  drawStructHp(ctx, S, st, x, y);
 }
 
 function drawPlayer(ctx, S, cam) {
@@ -2035,12 +2475,45 @@ function drawPlayer(ctx, S, cam) {
   ctx.fillStyle = '#26343a';
   ctx.fillRect(x - 6, y + 2 + Math.max(0, step), 5, 9);
   ctx.fillRect(x + 2, y + 2 + Math.max(0, -step), 5, 9);
-  // cloak
-  ctx.fillStyle = '#2f5f5a';
+  // the body rides above the legs: a walk's rise and fall, or an idle breath
+  const bob = p.moving ? Math.abs(Math.sin(p.walk * 2.4)) * 1.3 : Math.sin(S.time * 2) * 0.5;
+  ctx.save();
+  ctx.translate(0, -bob);
+  // cloak — its colour is the calling's, now: every path dyes its wool
+  const clsDef = S.cls && CLASS_BY_ID[S.cls];
+  ctx.fillStyle = (clsDef && clsDef.cloak) || '#2f5f5a';
   ctx.beginPath();
   ctx.moveTo(x - 10, y + 6); ctx.quadraticCurveTo(x - 11, y - 12, x - 5, y - 15);
   ctx.lineTo(x + 5, y - 15); ctx.quadraticCurveTo(x + 11, y - 12, x + 10, y + 6);
   ctx.quadraticCurveTo(x, y + 10, x - 10, y + 6); ctx.fill();
+  // the calling's trim, worn at the hem and down the front — the path's own colour
+  if (clsDef) {
+    ctx.strokeStyle = clsDef.color; ctx.lineWidth = 1.6; ctx.globalAlpha = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(x - 9.4, y + 5.6); ctx.quadraticCurveTo(x, y + 9.6, x + 9.4, y + 5.6);
+    ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x, y - 12.4); ctx.lineTo(x, y + 7.4); ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+  // armour worn over the cloak tints the chest: bark, frost-mail, fen-hide
+  // or dawnplate — the Keeper's Cloak is itself, and shows nothing over it
+  const armId = S.gear && S.gear.armour;
+  const ARMOUR_TINT = {
+    barkplate: ['#7a5a34', '#96754a'], frostweave: ['#a8c4de', '#d3e4f2'],
+    'lurker-hide': ['#5d7a44', '#74925a'], dawnplate: ['#cfc088', '#ece0ac'],
+  };
+  if (armId && ARMOUR_TINT[armId]) {
+    const [plate, plateTop] = ARMOUR_TINT[armId];
+    ctx.fillStyle = plate;
+    ctx.beginPath();
+    ctx.moveTo(x - 6.8, y - 12); ctx.lineTo(x + 6.8, y - 12);
+    ctx.lineTo(x + 5.8, y + 3); ctx.quadraticCurveTo(x, y + 5.4, x - 5.8, y + 3);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = plateTop;
+    ctx.fillRect(x - 6.8, y - 12, 13.6, 2.6);
+    ctx.strokeStyle = 'rgba(30,24,18,0.5)'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(x - 6.4, y - 4); ctx.lineTo(x + 6.4, y - 4); ctx.stroke();
+  }
   ctx.fillStyle = '#c8402f'; // scarf
   ctx.fillRect(x - 6, y - 13, 12, 4);
   // hood + face
@@ -2062,6 +2535,29 @@ function drawPlayer(ctx, S, cam) {
   ctx.fillRect(lx - 2.4, ly - 2.6, 4.8, 6);
   ctx.fillStyle = '#fff3c4';
   ctx.fillRect(lx - 1.2, ly - 1.2, 2.4, 3);
+  // the weapon, carried in the other hand — and, mid-swing, riding the
+  // arc of the blow itself, turned to point the way the blow is travelling
+  const wg = S.gear && S.gear.weapon && GEAR[S.gear.weapon];
+  if (wg && p.swingT <= 0) drawWeaponShape(ctx, wg.type, wg.elem, x - p.dir * 11, y - 1, 1.05);
+  if (p.swingT > 0) {
+    const sa = p.swingAng || 0;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, p.swingT / 0.18) * 0.75;
+    ctx.strokeStyle = ELEMENT_COLORS[p.swingElem] || '#ffe9a8';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(x, y - 4, 30, sa - 0.95, sa + 0.95); ctx.stroke();
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.arc(x, y - 4, 23, sa - 0.8, sa + 0.8); ctx.stroke();
+    ctx.restore();
+    if (wg) { // the shapes point up-right in their own frame; a quarter-turn and the swing's angle aims them
+      ctx.save();
+      ctx.translate(x, y - 4);
+      ctx.rotate(sa + Math.PI / 4);
+      drawWeaponShape(ctx, wg.type, wg.elem, 25, 0, 1.15);
+      ctx.restore();
+    }
+  }
+  ctx.restore(); // the body's bob
   ctx.restore();
 }
 
@@ -2212,6 +2708,259 @@ function drawLurker(ctx, S, sh, cam) {
     ctx.globalAlpha = Math.min(1, sh.flash * 4.5);
     ctx.fillStyle = '#fff3c4';
     ctx.beginPath(); ctx.ellipse(x, y - 13, 33, 21, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = Math.max(0, Math.min(1, sh.fade));
+  }
+  ctx.restore();
+}
+
+// The Frost Revenant: Frostmere's grief, walking upright. A tall bell of
+// old snow with arms of rime, a crown of icicles, and eyes lit like deep
+// ice from beneath. Frost smokes off it wherever it stands.
+function drawRevenant(ctx, S, sh, cam) {
+  const x = sh.x - cam.x, y = sh.y - cam.y;
+  const dir = sh.dir >= 0 ? 1 : -1;
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, sh.fade));
+  const sway = Math.sin(S.time * 2.6 + sh.phase) * 2;
+  shadow(ctx, x, y + 9, 14, 4);
+  ctx.fillStyle = 'rgba(190,220,245,0.20)'; // its own cold, smoking off it
+  for (let i = 0; i < 3; i++) {
+    ctx.beginPath();
+    ctx.arc(x + Math.sin(S.time * 1.7 + i * 2.1 + sh.phase) * 9, y + 6 - i * 1.5, 7 - i * 1.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.strokeStyle = '#a9c8de'; ctx.lineWidth = 3.2; ctx.lineCap = 'round'; // the long arms of rime
+  for (const sgn of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(x + sgn * 6, y - 16);
+    ctx.quadraticCurveTo(x + sgn * 12 + sway, y - 4, x + sgn * 10 + sway * 1.3, y + 8);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#dfeaf4'; // the robe of old snow, torn into slow points
+  ctx.beginPath();
+  ctx.moveTo(x - 3, y - 34);
+  ctx.quadraticCurveTo(x - 12, y - 24, x - 11, y - 4);
+  for (let i = 0; i <= 4; i++) {
+    const hx = -11 + i * 5.5;
+    ctx.lineTo(x + hx + Math.sin(S.time * 3.4 + sh.phase + i * 1.7) * 1.4, y + 7 + (i % 2 ? 3 : 0));
+  }
+  ctx.quadraticCurveTo(x + 12, y - 24, x + 3, y - 34);
+  ctx.quadraticCurveTo(x, y - 37, x - 3, y - 34);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(140,175,205,0.55)'; // the robe's shaded side
+  ctx.beginPath();
+  ctx.moveTo(x + 1, y - 34);
+  ctx.quadraticCurveTo(x + 11, y - 24, x + 11, y - 4);
+  ctx.lineTo(x + 11, y + 6); ctx.lineTo(x + 2, y + 5);
+  ctx.quadraticCurveTo(x + 3, y - 16, x + 1, y - 34);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#bcd9ee'; // a crown of icicles, grown not made
+  for (const [ox, h] of [[-5, 7], [-1.5, 10], [2, 8], [5, 5.5]]) {
+    ctx.beginPath();
+    ctx.moveTo(x + ox - 1.6, y - 33); ctx.lineTo(x + ox, y - 33 - h); ctx.lineTo(x + ox + 1.6, y - 33);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.fillStyle = '#16222e'; // the face is a hollow the cold looks out of
+  ctx.beginPath(); ctx.ellipse(x + dir * 1.5, y - 27, 5, 6.2, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#9fe8ff';
+  ctx.shadowColor = '#4fd2ff'; ctx.shadowBlur = 7;
+  ctx.beginPath(); ctx.arc(x + dir * 1.5 - 2, y - 28, 1.4, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(x + dir * 1.5 + 2, y - 28, 1.4, 0, Math.PI * 2); ctx.fill();
+  ctx.shadowBlur = 0;
+  if (sh.flash > 0) {
+    ctx.globalAlpha = Math.min(1, sh.flash * 4.5);
+    ctx.fillStyle = '#fff3c4';
+    ctx.beginPath(); ctx.ellipse(x, y - 13, 12, 21, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = Math.max(0, Math.min(1, sh.fade));
+  }
+  ctx.restore();
+}
+
+// The Dune Stinger: a scorpion the size of a dog, sand over amber, with a
+// tail that thinks for itself. Buried, it is only a mound and that tail's
+// patient tip — the dunes' way of smiling.
+function drawStinger(ctx, S, sh, cam) {
+  const x = sh.x - cam.x, y = sh.y - cam.y;
+  const dir = sh.dir >= 0 ? 1 : -1;
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, sh.fade));
+  if (sh.state === 'buried') {
+    ctx.fillStyle = '#c8a468';
+    ctx.beginPath(); ctx.ellipse(x, y + 3, 17, 6.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#b8935a';
+    ctx.beginPath(); ctx.ellipse(x - 4, y + 1, 9, 4, 0, 0, Math.PI * 2); ctx.fill();
+    const wag = Math.sin(S.time * 2.2 + sh.phase) * 2;
+    ctx.strokeStyle = '#8a5a28'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x + 8, y + 1); ctx.quadraticCurveTo(x + 14, y - 8, x + 11 + wag, y - 13); ctx.stroke();
+    ctx.fillStyle = '#5c3a16';
+    ctx.beginPath(); ctx.arc(x + 11 + wag, y - 14.5, 2.4, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    return;
+  }
+  shadow(ctx, x, y + 7, 17, 4.5);
+  ctx.strokeStyle = '#7a4e20'; ctx.lineWidth = 2.4; ctx.lineCap = 'round'; // legs, three a side, in a hurry
+  for (const sgn of [-1, 1]) {
+    for (let i = 0; i < 3; i++) {
+      const lx = x + sgn * (4 + i * 5), ph = i * 1.1 + (sgn > 0 ? 0.5 : 0);
+      ctx.beginPath(); ctx.moveTo(lx, y + 1);
+      ctx.lineTo(lx + sgn * 7, y + 5 + Math.max(0, Math.sin(S.time * 11 + sh.phase + ph)) * 1.6);
+      ctx.stroke();
+    }
+  }
+  for (const sgn of [-1, 1]) { // the claws, held open like an offer
+    const cxp = x + dir * 15, cyp = y - 1 + sgn * 6;
+    ctx.fillStyle = '#96682c';
+    ctx.beginPath(); ctx.ellipse(cxp, cyp, 6, 4, dir * sgn * 0.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#7a4e20';
+    ctx.beginPath();
+    ctx.moveTo(cxp + dir * 4, cyp - 2); ctx.lineTo(cxp + dir * 9, cyp + (sgn > 0 ? 2.5 : -2.5)); ctx.lineTo(cxp + dir * 3, cyp + 2.4);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.fillStyle = '#a8742f'; // the segmented body, sand over amber
+  ctx.beginPath(); ctx.ellipse(x, y - 3, 15, 8, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#c08c3e';
+  ctx.beginPath(); ctx.ellipse(x - dir * 2, y - 5, 10, 5.4, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(90,58,22,0.6)'; ctx.lineWidth = 1.4;
+  for (let i = 0; i < 3; i++) {
+    ctx.beginPath(); ctx.moveTo(x - 6 + i * 5, y - 10); ctx.lineTo(x - 6 + i * 5, y + 3); ctx.stroke();
+  }
+  const tw = Math.sin(S.time * 3.1 + sh.phase) * 2; // the tail, arched over its back, sting first
+  ctx.strokeStyle = '#96682c'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(x - dir * 13, y - 5);
+  ctx.quadraticCurveTo(x - dir * 16, y - 20, x - dir * 2 + tw, y - 24);
+  ctx.stroke();
+  ctx.fillStyle = '#3d2c12';
+  ctx.beginPath();
+  ctx.moveTo(x - dir * 2 + tw, y - 24); ctx.lineTo(x + dir * 3 + tw, y - 19); ctx.lineTo(x - dir * 4 + tw, y - 18);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#14100a'; // a row of small black beads for eyes
+  for (const ox of [-2.4, 0, 2.4]) {
+    ctx.beginPath(); ctx.arc(x + dir * 11 + ox * 0.4, y - 6 + Math.abs(ox) * 0.5, 1.1, 0, Math.PI * 2); ctx.fill();
+  }
+  if (sh.flash > 0) {
+    ctx.globalAlpha = Math.min(1, sh.flash * 4.5);
+    ctx.fillStyle = '#fff3c4';
+    ctx.beginPath(); ctx.ellipse(x, y - 4, 16, 9, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = Math.max(0, Math.min(1, sh.fade));
+  }
+  ctx.restore();
+}
+
+// The Mire Spitter: Mirefen squatting. A mottled green mound with eyes on
+// stalks and a throat sac that swells as the next mouthful of gloom
+// gathers — watch the sac, and you know when to step aside.
+function drawSpitter(ctx, S, sh, cam) {
+  const x = sh.x - cam.x, y = sh.y - cam.y;
+  const dir = sh.dir >= 0 ? 1 : -1;
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, sh.fade));
+  shadow(ctx, x, y + 8, 19, 5);
+  const heave = Math.sin(S.time * 2.8 + sh.phase) * 1.4;
+  ctx.fillStyle = '#3d5230'; // the squat legs, folded under it like a stool's
+  for (const sgn of [-1, 1]) {
+    ctx.beginPath(); ctx.ellipse(x + sgn * 14, y + 5, 7, 4.4, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = '#4a6338'; // the great mottled body
+  ctx.beginPath(); ctx.ellipse(x, y - 6 + heave * 0.3, 20, 13, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#5d7a44';
+  ctx.beginPath(); ctx.ellipse(x - 5, y - 11 + heave * 0.3, 11, 6, -0.2, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#6f9152'; // warts, each one earned
+  for (const [ox, oy, r] of [[-11, -8, 2.4], [3, -14, 2], [10, -6, 2.8], [-2, -4, 1.7]]) {
+    ctx.beginPath(); ctx.arc(x + ox, y + oy + heave * 0.3, r, 0, Math.PI * 2); ctx.fill();
+  }
+  const swell = sh.spitCd !== undefined ? clamp01(1 - sh.spitCd / 0.7) : 0; // the sac, gathering
+  ctx.fillStyle = '#8fae5c';
+  ctx.beginPath();
+  ctx.ellipse(x + dir * 13, y - 2 + heave * 0.3, 5 + swell * 4.5, 4.4 + swell * 3.6, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#3d5230'; ctx.lineWidth = 3; ctx.lineCap = 'round'; // eyes on short stalks
+  for (const sgn of [-1, 1]) {
+    ctx.beginPath(); ctx.moveTo(x + sgn * 5, y - 15 + heave * 0.3); ctx.lineTo(x + sgn * 6, y - 21 + heave * 0.3); ctx.stroke();
+  }
+  for (const sgn of [-1, 1]) {
+    ctx.fillStyle = '#d8c95c';
+    ctx.beginPath(); ctx.arc(x + sgn * 6, y - 22 + heave * 0.3, 3.2, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#141a10';
+    ctx.beginPath(); ctx.arc(x + sgn * 6 + dir * 1.2, y - 22 + heave * 0.3, 1.5, 0, Math.PI * 2); ctx.fill();
+  }
+  if (sh.flash > 0) {
+    ctx.globalAlpha = Math.min(1, sh.flash * 4.5);
+    ctx.fillStyle = '#fff3c4';
+    ctx.beginPath(); ctx.ellipse(x, y - 6, 20, 13, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = Math.max(0, Math.min(1, sh.fade));
+  }
+  ctx.restore();
+}
+
+// The Ember Hulk: a mountain that walks. Basalt shoulders, cracks where
+// the ember shows through, arms like felled trees — raised high, with the
+// ground itself ringed in warning, while its slam gathers.
+function drawHulk(ctx, S, sh, cam) {
+  const x = sh.x - cam.x, y = sh.y - cam.y;
+  const dir = sh.dir >= 0 ? 1 : -1;
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, sh.fade));
+  const heave = Math.sin(S.time * 1.6 + sh.phase) * 2;
+  const tele = sh.telegraph > 0;
+  if (tele) { // the ground itself is warned, in the bomb-maker's own grammar
+    const k = 1 - Math.max(0, sh.telegraph) / 0.7;
+    ctx.fillStyle = `rgba(240,110,50,${(0.08 + k * 0.14).toFixed(3)})`;
+    ctx.beginPath(); ctx.arc(x, y, 125, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = `rgba(255,150,70,${(0.4 + k * 0.55).toFixed(3)})`;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.arc(x, y, 125, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,220,160,0.85)';
+    ctx.beginPath(); ctx.arc(x, y, 125 * k, 0, Math.PI * 2); ctx.stroke();
+  }
+  shadow(ctx, x, y + 14, 44, 10);
+  ctx.strokeStyle = '#241d18'; ctx.lineWidth = 13; ctx.lineCap = 'round'; // arms like felled trees
+  for (const sgn of [-1, 1]) {
+    const handY = tele ? y - 52 : y + 12 + heave * 0.4;
+    ctx.beginPath();
+    ctx.moveTo(x + sgn * 30, y - 26 + heave * 0.3);
+    ctx.quadraticCurveTo(x + sgn * 44, tele ? y - 44 : y - 8, x + sgn * 40, handY);
+    ctx.stroke();
+    ctx.fillStyle = '#2e2620';
+    ctx.beginPath(); ctx.arc(x + sgn * 40, handY, 8, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = '#2b241f'; // the mountain of it
+  ctx.beginPath(); ctx.ellipse(x, y - 18 + heave * 0.3, 42, 28, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#362c25';
+  ctx.beginPath(); ctx.ellipse(x - dir * 6, y - 34 + heave * 0.3, 28, 15, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = tele ? '#ff9a3d' : '#e86a17'; ctx.lineWidth = 2; // the cracks, where the ember shows
+  ctx.shadowColor = '#ff7a1e'; ctx.shadowBlur = tele ? 12 : 7;
+  ctx.beginPath(); ctx.moveTo(x - 14, y - 30 + heave * 0.3); ctx.lineTo(x - 4, y - 16 + heave * 0.3); ctx.lineTo(x - 10, y - 4 + heave * 0.3); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x + 10, y - 34 + heave * 0.3); ctx.lineTo(x + 5, y - 20 + heave * 0.3); ctx.lineTo(x + 13, y - 8 + heave * 0.3); ctx.stroke();
+  ctx.beginPath(); ctx.arc(x, y - 14 + heave * 0.3, 4.4, 0, Math.PI * 2); ctx.stroke();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = '#241d18'; // the head: mostly jaw, sunk between the shoulders
+  ctx.beginPath(); ctx.ellipse(x + dir * 26, y - 24 + heave * 0.3, 13, 10, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#ffb347';
+  ctx.shadowColor = '#ff9a2e'; ctx.shadowBlur = 9;
+  ctx.beginPath(); ctx.arc(x + dir * 30, y - 26 + heave * 0.3, 2.2, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(x + dir * 22, y - 26.6 + heave * 0.3, 1.8, 0, Math.PI * 2); ctx.fill();
+  ctx.shadowBlur = 0;
+  { // the Hollow should know how much mountain is left
+    const w = 74, bx = x - w / 2, by = y - 68 + heave * 0.3;
+    ctx.font = 'bold 9px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(8,8,10,0.6)';
+    ctx.fillText('EMBER HULK', x + 1, by - 3);
+    ctx.fillStyle = '#ffd9b0';
+    ctx.fillText('EMBER HULK', x, by - 4);
+    rr(ctx, bx, by, w, 6, 3);
+    ctx.fillStyle = 'rgba(8,10,14,0.66)'; ctx.fill();
+    const frac = Math.max(0, sh.hp / sh.maxHp);
+    if (frac > 0) {
+      rr(ctx, bx + 1, by + 1, (w - 2) * frac, 4, 2);
+      ctx.fillStyle = '#e86a17'; ctx.fill();
+    }
+    ctx.textAlign = 'left';
+  }
+  if (sh.flash > 0) {
+    ctx.globalAlpha = Math.min(1, sh.flash * 4.5);
+    ctx.fillStyle = '#fff3c4';
+    ctx.beginPath(); ctx.ellipse(x, y - 18, 42, 28, 0, 0, Math.PI * 2); ctx.fill();
     ctx.globalAlpha = Math.max(0, Math.min(1, sh.fade));
   }
   ctx.restore();
@@ -2496,6 +3245,17 @@ function drawProjectiles(ctx, S, cam) {
       ctx.beginPath(); ctx.arc(x, y, 4.6, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#b9aef0';
       ctx.beginPath(); ctx.arc(x - 1.2, y - 1.2, 1.8, 0, Math.PI * 2); ctx.fill();
+    } else if (pr.kind === 'spit') { // the spitter's gloom, flying in person
+      const x = pr.x - cam.x, y = pr.y - cam.y;
+      const glow = ctx.createRadialGradient(x, y, 1, x, y, 12);
+      glow.addColorStop(0, 'rgba(143,174,92,0.55)');
+      glow.addColorStop(1, 'rgba(143,174,92,0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath(); ctx.arc(x, y, 12, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#5d7a44';
+      ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#b9d189';
+      ctx.beginPath(); ctx.arc(x - 1.2, y - 1.2, 1.6, 0, Math.PI * 2); ctx.fill();
     } else { // a bomb: polite enough to announce where it will bloom
       const x = pr.x - cam.x, y = pr.y - cam.y;
       if (pr.state === 'armed') {
@@ -2606,6 +3366,137 @@ function drawMushroomGlow(ctx, S, cam) {
 }
 
 // Ember Bolts in flight: small suns with somewhere to be.
+// A weapon's silhouette, drawn small at (x, y) pointing up-right, in steel
+// with its element worn as a gem. Used in the keeper's hand, on the ground
+// where the Hollow dropped it, and in the ledgers.
+function drawWeaponShape(ctx, type, elem, x, y, sc = 1) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(sc, sc);
+  const steel = '#c8ccd4', dark = '#5a6068', col = ELEMENT_COLORS[elem] || '#ffe9a8';
+  ctx.lineCap = 'round';
+  if (type === 'blade') {
+    ctx.strokeStyle = dark; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.moveTo(-4, 5); ctx.lineTo(-1, 2); ctx.stroke();
+    ctx.fillStyle = steel;
+    ctx.beginPath(); ctx.moveTo(-1.6, 2.6); ctx.lineTo(6.5, -5.5); ctx.lineTo(7.5, -7.5); ctx.lineTo(5.5, -6.8); ctx.lineTo(0.4, 0.6); ctx.closePath(); ctx.fill();
+  } else if (type === 'spear') {
+    ctx.strokeStyle = '#8a613c'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(-6, 6); ctx.lineTo(3.5, -3.5); ctx.stroke();
+    ctx.fillStyle = steel;
+    ctx.beginPath(); ctx.moveTo(2.8, -2.8); ctx.lineTo(7.6, -7.6); ctx.lineTo(4.4, -1.4); ctx.closePath(); ctx.fill();
+  } else if (type === 'bow') {
+    ctx.strokeStyle = '#8a613c'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(0, 0, 7.5, -1.15, 1.15); ctx.stroke();
+    ctx.strokeStyle = 'rgba(240,235,220,0.8)'; ctx.lineWidth = 1;
+    const bx = Math.cos(-1.15) * 7.5, by = Math.sin(-1.15) * 7.5;
+    ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx, -by); ctx.stroke();
+  } else if (type === 'staff') {
+    ctx.strokeStyle = '#6e5133'; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.moveTo(-5.5, 5.5); ctx.lineTo(3.5, -3.5); ctx.stroke();
+    ctx.fillStyle = col;
+    ctx.beginPath(); ctx.arc(5, -5, 3.1, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.75)';
+    ctx.beginPath(); ctx.arc(4, -6, 1.2, 0, Math.PI * 2); ctx.fill();
+  } else if (type === 'dagger') {
+    ctx.strokeStyle = dark; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.moveTo(-5, 5); ctx.lineTo(-2.4, 2.4); ctx.stroke();
+    ctx.fillStyle = steel;
+    ctx.beginPath(); ctx.moveTo(-2.8, 2.8); ctx.lineTo(4.5, -4.5); ctx.lineTo(6.8, -5.2); ctx.lineTo(5.2, -6.8); ctx.lineTo(-0.6, 0.6); ctx.closePath(); ctx.fill();
+  } else if (type === 'hammer') {
+    ctx.strokeStyle = '#8a613c'; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.moveTo(-5, 5); ctx.lineTo(2.5, -2.5); ctx.stroke();
+    ctx.fillStyle = dark;
+    ctx.fillRect(0.5, -7.5, 6.5, 5);
+    ctx.fillStyle = steel;
+    ctx.fillRect(0.5, -7.5, 6.5, 1.8);
+  } else { // bare hands: a small fist of a thing
+    ctx.fillStyle = '#e8c39a';
+    ctx.beginPath(); ctx.arc(0, 0, 3.4, 0, Math.PI * 2); ctx.fill();
+  }
+  if (type !== 'staff') { // the element, worn as a gem at the grip
+    ctx.fillStyle = col;
+    ctx.beginPath(); ctx.arc(-2.6, 2.6, 1.5, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+
+// Gear lying in the grass where its owner fell: a breathing glow in its
+// element's colour, and the thing itself, waiting to be walked over.
+function drawDrop(ctx, S, d, cam) {
+  const g = GEAR[d.id];
+  if (!g) return;
+  const x = d.x - cam.x, y = d.y - cam.y;
+  const pulse = 0.6 + Math.sin(S.time * 3 + d.phase) * 0.25;
+  const col = ELEMENT_COLORS[g.elem] || '#ffd98a';
+  const glow = ctx.createRadialGradient(x, y - 4, 1, x, y - 4, 26);
+  glow.addColorStop(0, col + '55');
+  glow.addColorStop(1, col + '00');
+  ctx.save();
+  ctx.globalAlpha = pulse;
+  ctx.fillStyle = glow;
+  ctx.beginPath(); ctx.arc(x, y - 4, 26, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  shadow(ctx, x, y + 3, 10, 3.5);
+  if (g.slot === 'weapon') drawWeaponShape(ctx, g.type, g.elem, x, y - 4, 1.15);
+  else if (g.slot === 'armour') {
+    ctx.fillStyle = '#7a6a4d';
+    ctx.beginPath(); ctx.moveTo(x, y - 13); ctx.quadraticCurveTo(x + 8, y - 11, x + 7, y - 4);
+    ctx.quadraticCurveTo(x + 6, y + 3, x, y + 5); ctx.quadraticCurveTo(x - 6, y + 3, x - 7, y - 4);
+    ctx.quadraticCurveTo(x - 8, y - 11, x, y - 13); ctx.fill();
+    ctx.fillStyle = col;
+    ctx.beginPath(); ctx.arc(x, y - 5, 2, 0, Math.PI * 2); ctx.fill();
+  } else {
+    ctx.fillStyle = col;
+    ctx.save(); ctx.translate(x, y - 5); ctx.rotate(Math.PI / 4);
+    ctx.fillRect(-4, -4, 8, 8); ctx.restore();
+  }
+}
+
+// A skill, made visible for the breath it lasts: Flame Wave's fan, Dawn
+// Ray's white morning, the Storm Call's three arguments, and the rings the
+// Snare, the Grasp and the Gale leave on the air.
+function drawSkillFx(ctx, S, cam) {
+  const fx = S.skillFx;
+  if (!fx) return;
+  const p = S.player;
+  const x = p.x - cam.x, y = p.y - cam.y - 4;
+  const k = Math.max(0, fx.t / (fx.max || 0.35));
+  const col = ELEMENT_COLORS[fx.elem] || '#ffe9a8';
+  ctx.save();
+  if (fx.kind === 'flame') {
+    ctx.globalAlpha = 0.4 * k;
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.arc(x, y, 100, fx.ang - 1.15, fx.ang + 1.15);
+    ctx.closePath(); ctx.fill();
+  } else if (fx.kind === 'ray') {
+    const g = ctx.createRadialGradient(x, y, 4, x, y, 215);
+    g.addColorStop(0, `rgba(255,246,200,${(0.5 * k).toFixed(3)})`);
+    g.addColorStop(1, 'rgba(255,246,200,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, 215, 0, Math.PI * 2); ctx.fill();
+  } else if (fx.kind === 'storm') {
+    ctx.strokeStyle = col; ctx.lineWidth = 2.2;
+    ctx.globalAlpha = Math.min(1, k * 1.6);
+    for (const pt of fx.pts || []) {
+      const px = pt.x - cam.x, py = pt.y - cam.y;
+      ctx.beginPath();
+      ctx.moveTo(px + 6, py - 64);
+      ctx.lineTo(px - 2, py - 34);
+      ctx.lineTo(px + 4, py - 32);
+      ctx.lineTo(px - 3, py - 6);
+      ctx.stroke();
+    }
+  } else if (fx.kind === 'ring') {
+    ctx.globalAlpha = 0.65 * k;
+    ctx.strokeStyle = col; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.arc(x, y, fx.r * (1.15 - 0.15 * k), 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function drawBolts(ctx, S, cam) {
   for (const b of S.bolts || []) {
     const x = b.x - cam.x, y = b.y - cam.y;
@@ -2745,8 +3636,11 @@ function drawGhost(ctx, S, cam) {
   ctx.strokeStyle = ok ? '#7dd87d' : '#e05656';
   ctx.fillStyle = ok ? 'rgba(125,216,125,0.10)' : 'rgba(224,86,86,0.10)';
   ctx.lineWidth = 2;
-  const ghostR = (g.kind === 'campfire' ? LIGHT.campfire : g.kind === 'torch' ? LIGHT.torch : LIGHT.shelter)
-    * (g.kind === 'shelter' ? 1 : (S.fireMul ?? 1));
+  const ghostR = g.kind === 'campfire' ? LIGHT.campfire * (S.fireMul ?? 1)
+    : g.kind === 'torch' ? LIGHT.torch * (S.fireMul ?? 1)
+    : g.kind === 'brazier' ? LIGHT.brazier * (S.fireMul ?? 1)
+    : g.kind === 'shelter' ? LIGHT.shelter
+    : g.kind === 'wall' ? 22 : 19; // walls and traps cast no light: the ghost shows only their footprint
   ctx.beginPath(); ctx.arc(x, y, ghostR, 0, Math.PI * 2);
   ctx.fill(); ctx.stroke();
   drawStructure(ctx, S, { kind: g.kind, x: g.x, y: g.y }, cam);
@@ -2755,19 +3649,24 @@ function drawGhost(ctx, S, cam) {
   ctx.textAlign = 'center';
   const cost = COSTS[g.kind];
   const costText = cost.stone > 0 ? `${cost.wood} wood, ${cost.stone} stone` : `${cost.wood} wood`;
+  const GHOST_NAMES = { wall: 'wooden wall', spikes: 'spike trap', brazier: 'sentry brazier' };
   const label = g.affordable
-    ? (g.valid ? `Place ${g.kind} — ${costText}` : 'Too close to something, or in the pond')
+    ? (g.valid ? `Place ${GHOST_NAMES[g.kind] || g.kind} — ${costText}` : 'Too close to something, or in the pond')
     : `Need ${costText}`;
   ctx.fillStyle = ok ? '#dff5d8' : '#f3c1c1';
-  ctx.fillText(label, x, y - (g.kind === 'campfire' ? 30 : g.kind === 'torch' ? 40 : 52));
+  ctx.fillText(label, x, y - (g.kind === 'campfire' ? 30 : g.kind === 'torch' ? 40
+    : g.kind === 'brazier' ? 50 : g.kind === 'wall' ? 30 : g.kind === 'spikes' ? 28 : 52));
   ctx.textAlign = 'left';
 }
 
 function lightList(S) {
   const fm = S.fireMul ?? 1; // rain shrinks every fire's reach
   // the keeper's lantern: the Charm's quarter more, and the Moonveil's
-  // silver widening after dark — the same sum main.js walks shades by
-  const lanternOut = LIGHT.lantern * (S.charm ? 1.25 : 1) * (S.moonveil && isNightTod(S.tod) ? 1.15 : 1);
+  // silver widening after dark — the same sum main.js walks shades by,
+  // with the fairy's dust and a Moon-Kissed nature widening it further
+  const lanternOut = LIGHT.lantern * (S.charm ? 1.25 : 1) * (S.moonveil && isNightTod(S.tod) ? 1.15 : 1)
+    * (S.glimmer ? 1.1 : 1) * (S.devoted && S.devoted.faylith ? 1.1 : 1)
+    * (hasTraitS(S, 'moonkissed') && isNightTod(S.tod) ? 1.1 : 1);
   const out = [{ x: S.player.x, y: S.player.y - 4, r: lanternOut, s: 0.96, warm: [255, 205, 115] }];
   const bz = S.world.pavilion.brazier; // the court's brazier, burning always
   out.push({ x: bz.x, y: bz.y - 8, r: 122 * fm, s: 0.95, warm: [255, 170, 80] });
@@ -2787,7 +3686,15 @@ function lightList(S) {
     const bp = bramXY(S);
     out.push({ x: bp.x + 12, y: bp.y - 2, r: 48, s: 0.5, warm: [190, 210, 255] });
   }
-  if (S.pip) out.push({ x: S.pip.x, y: S.pip.y, r: 42, s: 0.55, warm: [205, 238, 170] });
+  if (faylithAbout(S)) { // the glade keeps its own light, pink-gold and entirely unbothered by the hour
+    const fg = S.world.fairyGlade;
+    out.push({ x: fg.x, y: fg.y - 8, r: 50, s: 0.45, warm: [255, 190, 220] });
+  }
+  if (kaidaAbout(S) && isNightTod(S.tod)) { // the roost's ember cracks breathe with the dark
+    const er = S.world.emberRoost;
+    out.push({ x: er.spire.x, y: er.spire.y - 8, r: 42, s: 0.5, warm: [255, 150, 80] });
+  }
+  if (S.pip) out.push({ x: S.pip.x, y: S.pip.y, r: 42 * RACES.spirit.light, s: 0.55, warm: [205, 238, 170] });
   for (const a of S.allies || []) out.push({ x: a.x, y: a.y - 6, r: 40, s: 0.5, warm: [255, 200, 140] }); // the won-over carry their own small dawns
   for (const b of S.bolts || []) out.push({ x: b.x, y: b.y, r: 46, s: 0.8, warm: [255, 220, 140] });
   if (S.surge) out.push({ x: S.player.x, y: S.player.y - 4, r: Math.max(20, S.surge.r), s: 0.85, warm: [255, 214, 130] });
@@ -2797,9 +3704,11 @@ function lightList(S) {
       out.push({ x: st.x, y: st.y - 6, r: LIGHT.campfire * fl * fm, s: 1, warm: [255, 160, 60] });
     } else if (st.kind === 'torch') {
       out.push({ x: st.x, y: st.y - 16, r: LIGHT.torch * fm, s: 0.92, warm: [255, 190, 90] });
-    } else {
+    } else if (st.kind === 'brazier') {
+      out.push({ x: st.x, y: st.y - 14, r: LIGHT.brazier * fm, s: 0.97, warm: [255, 175, 85] });
+    } else if (st.kind === 'shelter') {
       out.push({ x: st.x, y: st.y - 6, r: LIGHT.shelter, s: 0.78, warm: [255, 214, 130] });
-    }
+    } // walls and spike traps hold no flame, and the dark is welcome to them
   }
   return out;
 }
@@ -2893,6 +3802,15 @@ function drawMinimap(ctx, S) {
     } else if (st.kind === 'torch') {
       ctx.fillStyle = '#ffb35c';
       ctx.beginPath(); ctx.arc(x, y, 1.7, 0, Math.PI * 2); ctx.fill();
+    } else if (st.kind === 'wall') {
+      ctx.fillStyle = '#a8895a';
+      ctx.fillRect(x - 2.6, y - 1.2, 5.2, 2.4);
+    } else if (st.kind === 'brazier') {
+      ctx.fillStyle = '#ff9a3d';
+      ctx.beginPath(); ctx.arc(x, y, 2.2, 0, Math.PI * 2); ctx.fill();
+    } else if (st.kind === 'spikes') {
+      ctx.fillStyle = '#c8ccd4';
+      ctx.fillRect(x - 1.2, y - 1.2, 2.4, 2.4);
     } else {
       ctx.fillStyle = '#d8b25c';
       ctx.fillRect(x - 3, y - 3, 6, 6);
@@ -2938,6 +3856,8 @@ function drawMinimap(ctx, S) {
   if (sylvarisAbout(S)) { const rp = sylvarisXY(S); npcDot(rp.x, rp.y, '#7fbf5a'); } // ranger green, by day
   if (kaelithAbout(S)) { const kp = kaelithXY(S); npcDot(kp.x, kp.y, '#9a86e0'); } // violet, by night
   if (aureliaAbout(S)) { const ap = aureliaXY(S); npcDot(ap.x, ap.y, '#a8d8f0'); } // sky, by morning
+  if (faylithAbout(S)) { const fp = faylithXY(S); npcDot(fp.x, fp.y, '#f2a7d8'); } // glimmer pink, the glade's hours
+  if (kaidaAbout(S)) { const kp2 = kaidaXY(S); npcDot(kp2.x, kp2.y, '#e2603c'); } // ember, from dusk on
   // the won-over walk with the keeper; the one still hunting is marked too
   for (const a of S.allies || []) npcDot(a.x, a.y, a.color);
   if (S.lostActive) npcDot(S.lostActive.x, S.lostActive.y, S.lostActive.def.color);
@@ -2952,8 +3872,15 @@ function drawMinimap(ctx, S) {
 // One quiet line of advice under the clock, following the state of the run.
 function hintFor(S) {
   const p = S.player;
+  if (S.pendingChoice) return 'Bram’s door stands open: 1 — a new path · 2 — a second signature';
+  if (S.classEvent) return 'A vision stirs — speak with Bram by the beacon, at night';
   if (p.hunger <= 0) return 'Starving — eat berries (F), or cook at a campfire';
   if (p.hunger < 25 && (S.inv.roast > 0 || S.inv.berries > 0)) return 'Eat something soon (F)';
+  if (S.nearStruct && !S.nearNpc && !S.target) {
+    return S.nearStruct.kind === 'spikes'
+      ? 'The trap has spent its teeth — hold E to re-arm it (1 wood)'
+      : 'Your works are bitten — hold E beside one to mend it (1 wood)';
+  }
   if (S.shards >= 3) return 'Return to the beacon — relight the Hollow!';
   const tod = S.tod;
   if (tod > 0.53 && tod < 0.985) {
@@ -2962,6 +3889,9 @@ function hintFor(S) {
   if (tod >= 0.44 && tod <= 0.53) {
     if (bloodMoon(S)) return 'The moon rises red tonight…';
     if (!S.npc.metSera && S.structures.length > 0) return 'A duchess holds court among the ruins at dusk…';
+    if (!S.structures.some((st) => st.kind === 'wall' || st.kind === 'brazier')) {
+      return 'Night is coming — B also builds walls, spike traps and sentry braziers';
+    }
     return 'Night is coming — stay near light';
   }
   if (!S.buildMode
@@ -2975,6 +3905,9 @@ function hintFor(S) {
   if (S.npc.questLunara === 'active') return 'Lunara of the moon altar waits for 2 moonpetals — by night';
   if (S.npc.questSylvaris === 'active') return `Sylvaris’s trial — shades felled by your Ember Bolt: ${Math.min(3, S.boltKills - S.npc.boltBase)} / 3`;
   if (S.npc.questAurelia === 'active') return 'Aurelia of the ruined tower waits for a cup of Spirit Tea';
+  if (S.npc.questFaylith === 'active') return 'Faylith of the glade waits for a picnic — a Spice Cake and a cup of Spirit Tea';
+  if (S.npc.questKaida === 'active') return 'Kaida’s measure: fell the Ember Hulk on a blood-moon night';
+  if (S.npc.questKaida === 'ready') return 'The Hulk is felled — Kaida waits by her roost in the dunes';
   if (S.npc.metSally && !S.npc.sallyTraded) return 'Sally in the dunes trades 3 stone for bottled dawn';
   if (tod < 0.44) {
     if (S.day === 1 && !S.npc.metMoss) return 'Someone tends a garden in the Hollow — find her';
@@ -3048,7 +3981,7 @@ function drawHUD(ctx, S) {
   // vitals
   rr(ctx, 14, 12, 232, 58, 9);
   ctx.fillStyle = 'rgba(6,8,12,0.45)'; ctx.fill();
-  bar(ctx, 22, 20, 216, 15, p.hp / 100, p.hp < 25 && Math.floor(S.time * 3) % 2 ? '#ff5a4e' : '#d64545', `HEALTH ${Math.ceil(p.hp)}`);
+  bar(ctx, 22, 20, 216, 15, p.hp / maxHpOfS(S), p.hp < 25 && Math.floor(S.time * 3) % 2 ? '#ff5a4e' : '#d64545', `HEALTH ${Math.ceil(p.hp)}`);
   bar(ctx, 22, 42, 216, 15, p.hunger / 100, p.hunger <= 0 && Math.floor(S.time * 3) % 2 ? '#ffd23d' : '#e8a33d', `HUNGER ${Math.ceil(p.hunger)}`);
 
   // emberlight: the lantern's drinkable fire, in blue-gold
@@ -3111,6 +4044,33 @@ function drawHUD(ctx, S) {
       ctx.fillStyle = 'rgba(220,238,255,0.9)';
       ctx.fillText(`${Math.ceil(S.teaT)}s`, tx + 12, ty + 3.5);
     }
+  }
+
+  // the weapon in hand, and what the Tree has taught — quiet lines under
+  // the clock panel, where the keeper's eye already lives
+  if (S.mode === 'play' || S.mode === 'pause') {
+    const wg = S.gear && S.gear.weapon && GEAR[S.gear.weapon];
+    ctx.font = '11px system-ui, sans-serif';
+    ctx.textAlign = 'right';
+    if (wg) {
+      const pen = penaltyOf(S, wg.type);
+      ctx.fillStyle = 'rgba(245,240,220,0.85)';
+      ctx.fillText(`${wg.name} · ${ELEMENT_NAMES[wg.elem]} ${wg.dmg}${pen > 0 ? ` · off-path −${pen}%` : ' · signature'}`, VIEW_W - 36, 112);
+      drawWeaponShape(ctx, wg.type, wg.elem, VIEW_W - 23, 108, 0.85);
+    }
+    if (S.skills && S.skills.length) {
+      ctx.fillStyle = 'rgba(245,240,220,0.6)';
+      const parts = S.skills.slice(0, 4).map((id, i) => {
+        const cd = (S.skillCd && S.skillCd[id]) || 0;
+        return `${i + 1} ${SKILLS[id].name}${cd > 0 ? ` (${Math.ceil(cd)})` : ''}`;
+      });
+      ctx.fillText(parts.join('  ·  '), VIEW_W - 14, 126);
+    }
+    if (S.skillPts > 0) {
+      ctx.fillStyle = '#ffe98a';
+      ctx.fillText(`✦ ${S.skillPts} skill point${S.skillPts > 1 ? 's' : ''} — K, the Tree waits`, VIEW_W - 14, S.skills && S.skills.length ? 140 : 126);
+    }
+    ctx.textAlign = 'left';
   }
 
   // day / clock
@@ -3323,7 +4283,7 @@ function drawHUD(ctx, S) {
   // hints
   ctx.font = '11.5px system-ui, sans-serif';
   ctx.fillStyle = 'rgba(245,240,220,0.55)';
-  ctx.fillText('WASD move · Shift sprint · E gather / talk · F eat / cook · Q Ember Bolt · Space Surge · X dawn glass · B build · C status · P pause · M sound', 14, VIEW_H - 12);
+  ctx.fillText('WASD move · Shift sprint · E gather / talk / repair · F eat / cook · J strike · Q Ember Bolt · Space Surge · 1–4 skills · G forge · B build · C status · K skill tree · P pause · M sound', 14, VIEW_H - 12);
 
   // context prompt
   if (S.mode === 'play' && !S.buildMode) {
@@ -3339,10 +4299,16 @@ function drawHUD(ctx, S) {
         : S.nearNpc.kind === 'sylvaris' ? '[E] Talk to Sylvaris'
         : S.nearNpc.kind === 'kaelith' ? '[E] Talk to Kaelith'
         : S.nearNpc.kind === 'aurelia' ? '[E] Talk to Aurelia'
+        : S.nearNpc.kind === 'faylith' ? '[E] Talk to Faylith'
+        : S.nearNpc.kind === 'kaida' ? '[E] Talk to Kaida'
         : '[E] Read the tablet';
     }
     else if (S.nearFire && S.inv.berries > 0) prompt = '[F] Cook a berry at the fire';
+    else if (S.nearFire) prompt = '[G] Forge — arms & armour at the fire';
     else if (S.target) prompt = `[E] ${S.target.kind === 'tree' ? 'Chop pine' : S.target.kind === 'rock' ? 'Mine rock' : 'Pick berries'}`;
+    else if (S.nearStruct) prompt = S.nearStruct.kind === 'spikes'
+      ? '[E] Re-arm the spike trap — 1 wood'
+      : `[E] Repair the ${S.nearStruct.kind === 'brazier' ? 'sentry brazier' : S.nearStruct.kind} — 1 wood`;
     else if (S.inv.roast > 0 || S.inv.berries > 0 || S.inv.moonpetal > 0 || S.inv.cake > 0 || S.inv.tea > 0 || S.inv.draught > 0) prompt = '[F] Eat';
     if (prompt) {
       ctx.font = 'bold 14px system-ui, sans-serif';
@@ -3364,9 +4330,12 @@ function drawHUD(ctx, S) {
       `1  Campfire   5 wood · 3 stone   ${S.buildMode === 'campfire' ? '◀' : ''}`,
       `2  Lean-to shelter   12 wood · 6 stone   ${S.buildMode === 'shelter' ? '◀' : ''}`,
       `3  Torch   4 wood   ${S.buildMode === 'torch' ? '◀' : ''}`,
+      `4  Wooden wall   3 wood — it holds the line, or is eaten trying   ${S.buildMode === 'wall' ? '◀' : ''}`,
+      `5  Spike trap   2 wood · 1 stone — six bites, then re-arm it   ${S.buildMode === 'spikes' ? '◀' : ''}`,
+      `6  Sentry brazier   6 wood · 4 stone — a plain shade will not cross its light   ${S.buildMode === 'brazier' ? '◀' : ''}`,
       'B or Esc — put the tools away',
     ];
-    rr(ctx, VIEW_W / 2 - 218, 84, 436, 114, 10);
+    rr(ctx, VIEW_W / 2 - 218, 84, 436, 158, 10);
     ctx.fillStyle = 'rgba(6,8,12,0.72)'; ctx.fill();
     ctx.strokeStyle = 'rgba(255,233,168,0.35)'; ctx.lineWidth = 1; ctx.stroke();
     ctx.fillStyle = '#ffe9a8';
@@ -3375,11 +4344,46 @@ function drawHUD(ctx, S) {
     ctx.font = '13px system-ui, sans-serif';
     ctx.fillStyle = '#f5f0dc';
     ctx.fillText(lines[1], VIEW_W / 2 - 200, 128);
-    ctx.fillText(lines[2], VIEW_W / 2 - 200, 148);
-    ctx.fillText(lines[3], VIEW_W / 2 - 200, 168);
+    ctx.fillText(lines[2], VIEW_W / 2 - 200, 147);
+    ctx.fillText(lines[3], VIEW_W / 2 - 200, 166);
+    ctx.fillText(lines[4], VIEW_W / 2 - 200, 185);
+    ctx.fillText(lines[5], VIEW_W / 2 - 200, 204);
+    ctx.fillText(lines[6], VIEW_W / 2 - 200, 223);
     ctx.fillStyle = 'rgba(245,240,220,0.6)';
     ctx.font = '11.5px system-ui, sans-serif';
-    ctx.fillText(lines[4], VIEW_W / 2 - 200, 188);
+    ctx.fillText(lines[7], VIEW_W / 2 - 200, 236);
+  }
+
+  // the campfire forge: two pages of nine, worked like the build menu —
+  // what is yours is struck through, what you cannot pay for stays cold
+  if (S.forge !== null && S.forge !== undefined && (S.mode === 'play')) {
+    const page = S.forge;
+    const ids = FORGE_PAGES[page] || FORGE_PAGES[0];
+    rr(ctx, VIEW_W / 2 - 218, 84, 436, 196, 10);
+    ctx.fillStyle = 'rgba(6,8,12,0.72)'; ctx.fill();
+    ctx.strokeStyle = 'rgba(255,180,105,0.4)'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.fillStyle = '#ffb35c';
+    ctx.font = 'bold 13.5px system-ui, sans-serif';
+    ctx.fillText(page === 0 ? 'FORGE — arms of the Hollow (I of II)' : 'FORGE — arms, armour & charms (II of II)', VIEW_W / 2 - 200, 106);
+    ctx.font = '12.5px system-ui, sans-serif';
+    ids.forEach((id, i) => {
+      const g = GEAR[id];
+      const owned = S.gear && S.gear.owned[id];
+      const afford = g.cost && S.inv.wood >= g.cost.wood && S.inv.stone >= g.cost.stone;
+      const y = 126 + i * 15.5;
+      ctx.fillStyle = owned ? 'rgba(245,240,220,0.38)' : afford ? '#f5f0dc' : 'rgba(245,240,220,0.55)';
+      const stat = g.slot === 'weapon' ? `${WEAPON_TYPE_NAMES[g.type]} · ${ELEMENT_NAMES[g.elem]} ${g.dmg}` : g.slot === 'armour' ? `Armour −${Math.round(g.def * 100)}%` : 'Charm';
+      const price = g.cost ? `${g.cost.wood} wood${g.cost.stone ? ` · ${g.cost.stone} stone` : ''}` : '';
+      ctx.fillText(`${i + 1}  ${g.name} — ${stat}${owned ? '  ·  yours' : `   ${price}`}`, VIEW_W / 2 - 200, y);
+      if (owned) { // struck through, as a ledger strikes what is settled
+        const w = ctx.measureText(`${i + 1}  ${g.name}`).width;
+        ctx.strokeStyle = 'rgba(245,240,220,0.4)';
+        ctx.beginPath(); ctx.moveTo(VIEW_W / 2 - 200, y - 4); ctx.lineTo(VIEW_W / 2 - 200 + w, y - 4); ctx.stroke();
+      }
+    });
+    ctx.fillStyle = 'rgba(245,240,220,0.6)';
+    ctx.font = '11.5px system-ui, sans-serif';
+    ctx.fillText('G — turn the page, then close · Esc — step away from the fire', VIEW_W / 2 - 200, 270);
   }
 
   // centre announcements
@@ -3451,14 +4455,15 @@ function drawTitle(ctx, S) {
   const controls = [
     'WASD / arrows — walk      Shift — sprint',
     'E — gather or talk (or click)      F — eat, or cook at a campfire',
-    'B — build: 1 campfire, 2 shelter, 3 torch, click to place',
-    'Q — Ember Bolt (25 Emberlight, drunk from firelight)',
-    'X — Sunshard Glass: call the dawn early (night only)',
-    'Space — Lantern Surge (60) — an old art the Tablets teach',
-    'C — the keeper’s status: bars, blessings, companions, errands',
+    'B — build: 1 campfire, 2 shelter, 3 torch, 4 wall, 5 spike trap, 6 sentry brazier, click to place',
+    'J — strike with your weapon · Q — Ember Bolt · Space — Lantern Surge (the Tablets teach it)',
+    '1–4 — elemental skills, once learned · X — Sunshard Glass: call the dawn early (night only)',
+    'G — forge arms & armour at a campfire · K — the Skill Tree (points for dawns, errands, victories)',
+    'C — the keeper’s status & gear · choose your calling, and two traits of your nature, when you take up the lantern',
     'P / Esc — pause      M — sound on/off      R — restart after the end',
+    'E beside a damaged structure — mend it for 1 wood',
   ];
-  controls.forEach((c, i) => ctx.fillText(c, VIEW_W / 2, 348 + i * 16));
+  controls.forEach((c, i) => ctx.fillText(c, VIEW_W / 2, 343 + i * 14.5));
 
   const pulse = 0.65 + Math.sin(S.time * 3.2) * 0.35;
   ctx.globalAlpha = pulse;
@@ -3604,6 +4609,28 @@ function drawDialogue(ctx, S) {
   ctx.textAlign = 'center';
   ctx.fillText(d.name, bx + 14 + nw / 2, by + 3.5);
   ctx.textAlign = 'left';
+  // a living person's regard, worn on the same strip: hearts, tier, count
+  if (d.npcId && S.affinity && S.affinity[d.npcId] !== undefined) {
+    const v = S.affinity[d.npcId];
+    const filled = Math.round(v / 25);
+    const hearts = '♥'.repeat(filled) + '♡'.repeat(4 - filled);
+    ctx.font = '12px system-ui, sans-serif';
+    const hw = ctx.measureText(hearts).width;
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#ff8fab';
+    ctx.fillText(hearts, bx + bw - 14, by + 3.5);
+    ctx.font = 'bold 11px system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(245,240,220,0.85)';
+    ctx.fillText(`${affTierName(v)} · ${v}`, bx + bw - 22 - hw, by + 3.5);
+    ctx.textAlign = 'left';
+  }
+  // who is speaking, worn quietly under the plate: their people, and the
+  // nature they bring — set by main.js when the conversation opens
+  if (d.raceLine) {
+    ctx.font = '10.5px system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(245,240,220,0.55)';
+    ctx.fillText(d.raceLine, bx + 20, by + 20);
+  }
   // the line itself
   ctx.font = '15.5px system-ui, sans-serif';
   ctx.fillStyle = '#f5f0dc';
@@ -3666,6 +4693,25 @@ function drawStatusGlyph(ctx, id, x, y, color) {
     ctx.moveTo(-6, 0); ctx.quadraticCurveTo(0, -6.4, 6, 0); ctx.quadraticCurveTo(0, 6.4, -6, 0);
     ctx.stroke();
     ctx.beginPath(); ctx.arc(0, 0, 2.5, 0, Math.PI * 2); ctx.fill();
+  } else if (id === 'stung') { // a barb, still arguing with the leg it lives in
+    ctx.beginPath(); ctx.moveTo(-4.8, 4.8); ctx.lineTo(3.2, -3.2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(3.2, -3.2); ctx.lineTo(0.4, -3.4); ctx.lineTo(3.4, -0.4); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-1.2, 1.2); ctx.lineTo(-4, 0.6); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(1.2, -1.2); ctx.lineTo(0.6, -4); ctx.stroke();
+  } else if (id === 'gale') { // the wind, caught mid-favour: three turning strokes
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2;
+      ctx.beginPath(); ctx.arc(Math.cos(a) * 2.6, Math.sin(a) * 2.6, 3.1, a, a + 2.2); ctx.stroke();
+    }
+  } else if (id === 'stone') { // a small mountain, worn as skin
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 - Math.PI / 2;
+      const px = Math.cos(a) * 5.6, py = Math.sin(a) * 5.6;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 0, 1.8, 0, Math.PI * 2); ctx.fill();
   }
   ctx.restore();
 }
@@ -3696,8 +4742,9 @@ function drawStatusChips(ctx, S) {
 // The keeper's whole ledger on one page: bars, blessings, companions and
 // errands. The world waits behind it — opening the panel pauses the run.
 function drawStatusPanel(ctx, S) {
+  if (S.panelPage === 1) { drawGearPanel(ctx, S); return; } // the ledger's second page: calling, arms & craft
   const p = S.player;
-  const W = 672, H = 500, X = (VIEW_W - W) / 2, Y = (VIEW_H - H) / 2;
+  const W = 840, H = 524, X = (VIEW_W - W) / 2, Y = (VIEW_H - H) / 2;
   ctx.fillStyle = 'rgba(4,5,9,0.5)';
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
   rr(ctx, X, Y, W, H, 14);
@@ -3722,43 +4769,48 @@ function drawStatusPanel(ctx, S) {
   ctx.strokeStyle = 'rgba(216,178,92,0.35)';
   ctx.beginPath(); ctx.moveTo(X + 26, Y + 72); ctx.lineTo(X + W - 26, Y + 72); ctx.stroke();
 
-  const LX = X + 28, LW = 292; // left column: the keeper and their blessings
-  const RX = X + 352, RW = W - 352 - 28; // right: effects upon them, and errands
+  const LX = X + 26, LW = 256; // left column: the keeper, their blessings, their company
+  const MX = X + 302, MW = 256; // middle: effects upon them, and their errands
+  const RX = X + 578, RW = W - 578 - 26; // right: the heart's ledger, and the Hollow's politics
   let ly = Y + 88;
-  bar(ctx, LX, ly, LW, 15, p.hp / 100, '#d64545', `HEALTH ${Math.ceil(p.hp)} / 100`);
+  bar(ctx, LX, ly, LW, 15, p.hp / maxHpOfS(S), '#d64545', `HEALTH ${Math.ceil(p.hp)} / ${maxHpOfS(S)}`);
   bar(ctx, LX, ly + 21, LW, 15, p.hunger / 100, '#e8a33d', `HUNGER ${Math.ceil(p.hunger)} / 100`);
   bar(ctx, LX, ly + 42, LW, 15, (S.ember || 0) / EMBER_MAX, '#7fb2e0', `EMBERLIGHT ${Math.floor(S.ember || 0)} / ${EMBER_MAX}`);
   ly += 72;
-  ctx.font = '13px system-ui, sans-serif';
+  ctx.font = '12.5px system-ui, sans-serif';
   ctx.fillStyle = '#f5f0dc';
   ctx.fillText(`Ember Shards  ${S.shards} / 3`, LX, ly);
   ctx.fillStyle = 'rgba(245,240,220,0.75)';
-  ctx.fillText(`Days survived  ${Math.max(0, S.day - 1)}`, LX + 158, ly);
+  ctx.textAlign = 'right';
+  ctx.fillText(`Days survived  ${Math.max(0, S.day - 1)}`, LX + LW, ly);
+  ctx.textAlign = 'left';
   ly += 19;
   ctx.fillText(S.surgeUnlocked
     ? 'Lantern Surge  learned — Space, while it lasts'
-    : `Lantern Surge  sleeping — the Tablets teach it (${S.tabletsRead.filter(Boolean).length}/3 read)`, LX, ly);
+    : `Lantern Surge  sleeping — Tablets teach it (${S.tabletsRead.filter(Boolean).length}/3)`, LX, ly);
   ly += 26;
 
-  const section = (x, y, title) => {
+  const section = (x, y, title, w) => {
     ctx.font = 'bold 11px system-ui, sans-serif';
     try { ctx.letterSpacing = '2.5px'; } catch { /* as above */ }
     ctx.fillStyle = '#d8b25c';
     ctx.fillText(title, x, y);
     try { ctx.letterSpacing = '0px'; } catch { /* as above */ }
     ctx.strokeStyle = 'rgba(216,178,92,0.25)';
-    ctx.beginPath(); ctx.moveTo(x, y + 5); ctx.lineTo(x + (x === LX ? LW : RW), y + 5); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x, y + 5); ctx.lineTo(x + w, y + 5); ctx.stroke();
     return y + 20;
   };
 
-  ly = section(LX, ly, 'BLESSINGS OF THE HOLLOW');
+  ly = section(LX, ly, 'BLESSINGS OF THE HOLLOW', LW);
   const passives = [
     { owned: S.charm, name: 'Ember Charm', color: '#ffb347', desc: 'Lantern light +25% — Moss’s gift' },
-    { owned: S.brooch, name: 'Starlight Brooch', color: '#dff2ff', desc: 'Points to the nearest shard — the Duchess’s favour' },
-    { owned: S.frostbell, name: 'Frostbell', color: '#bcd8f5', desc: 'Shades in your light move 25% slower — Yuki’s bell' },
-    { owned: S.moonveil, name: 'Moonveil Charm', color: '#c9bff0', desc: 'At night, lantern light +15% — Lunara’s veil' },
-    { owned: S.quiver, name: 'Ranger’s Quiver', color: '#8fce62', desc: 'Ember Bolt costs 15 Emberlight — Sylvaris’s quiver' },
-    { owned: S.feather, name: 'Featherfall Charm', color: '#faf0d8', desc: 'Movement +10% — Aurelia’s lesson in wind' },
+    { owned: S.brooch, name: 'Starlight Brooch', color: '#dff2ff', desc: 'Points to the nearest shard' },
+    { owned: S.frostbell, name: 'Frostbell', color: '#bcd8f5', desc: 'Shades in your light slow 25%' },
+    { owned: S.moonveil, name: 'Moonveil Charm', color: '#c9bff0', desc: 'Night lantern light +15%' },
+    { owned: S.quiver, name: 'Ranger’s Quiver', color: '#8fce62', desc: 'Ember Bolt costs 15 Emberlight' },
+    { owned: S.feather, name: 'Featherfall Charm', color: '#faf0d8', desc: 'Movement +10% — Aurelia’s lesson' },
+    { owned: S.glimmer, name: 'Glimmerdust', color: '#f2a7d8', desc: 'Lantern +10% · wildlife keeps its calm' },
+    { owned: S.dscale, name: 'Dragonscale', color: '#e2603c', desc: 'Your fire +20% · the Hulk’s slam softer' },
   ];
   for (const ps of passives) {
     ctx.save();
@@ -3771,12 +4823,12 @@ function drawStatusPanel(ctx, S) {
     ctx.fillText(ps.name, LX + 22, ly);
     ctx.font = '11px system-ui, sans-serif';
     ctx.fillStyle = ps.owned ? 'rgba(245,240,220,0.65)' : 'rgba(200,206,216,0.35)';
-    ctx.fillText(ps.owned ? ps.desc : 'Not yet found', LX + 22, ly + 12.5);
-    ly += 25;
+    ctx.fillText(ps.owned ? ps.desc : 'Not yet found', LX + 22, ly + 11.5);
+    ly += 22;
   }
   ly += 4;
-  ly = section(LX, ly, 'COMPANIONS');
-  ctx.font = '12.5px system-ui, sans-serif';
+  ly = section(LX, ly, 'COMPANIONS', LW);
+  ctx.font = '12px system-ui, sans-serif';
   const companionRow = (name, color, state) => {
     ctx.fillStyle = color;
     ctx.beginPath(); ctx.arc(LX + 7, ly - 4, 3.6, 0, Math.PI * 2); ctx.fill();
@@ -3784,81 +4836,527 @@ function drawStatusPanel(ctx, S) {
     ctx.fillText(name, LX + 20, ly);
     ctx.font = '11px system-ui, sans-serif';
     ctx.fillStyle = 'rgba(245,240,220,0.6)';
-    ctx.fillText(state, LX + 20 + ctx.measureText(name).width + 26, ly);
-    ctx.font = '12.5px system-ui, sans-serif';
-    ly += 19;
+    ctx.fillText(state, LX + 20 + ctx.measureText(name).width + 8, ly);
+    ctx.font = '12px system-ui, sans-serif';
+    ly += 17;
   };
-  companionRow('Pip, the firefly sprite', '#d8f79a', S.pip ? 'Following — light, mischief, directions' : 'Not yet met — Bram keeps her, nights');
+  companionRow('Pip, firefly sprite', '#d8f79a', S.pip ? '· Spirit · following you' : '· Spirit · with Bram, by night');
   for (const def of LOST_ONES) {
     const st = S.lostState[def.id];
-    const state = st === 'converted' ? 'Following — won with ' + def.giftLabel
-      : st === 'banished' ? 'Banished — gone from this Hollow'
+    const state = st === 'converted' ? '· following — won over'
+      : st === 'banished' ? '· banished, gone'
       : S.lostActive && S.lostActive.id === def.id
-        ? (S.lostActive.state === 'wavering' ? 'Wavering — kneeling, waiting on you' : 'Hunting you, tonight')
-        : 'Not yet met — she comes by night';
-    companionRow(`${def.name}, ${def.title.replace(/^the /, '')}`, def.color, state);
+        ? (S.lostActive.state === 'wavering' ? '· wavering — waiting on you' : '· hunting you, tonight')
+        : '· comes by night';
+    companionRow(`${def.name} · ${RACES[LOST_RACE[def.id]].name}`, def.color, state);
   }
 
-  let ry = section(RX, Y + 88, 'ACTIVE EFFECTS');
+  let ry = section(MX, Y + 88, 'ACTIVE EFFECTS', MW);
   const list = S.statusList || [];
   if (!list.length) {
     ctx.font = 'italic 12px Georgia, serif';
     ctx.fillStyle = 'rgba(245,240,220,0.55)';
-    ctx.fillText('None — the Hollow is quiet in you, for now.', RX, ry);
+    ctx.fillText('None — the Hollow is quiet in you, for now.', MX, ry);
     ry += 20;
   }
-  for (const st of list) {
-    rr(ctx, RX, ry - 10, 13, 13, 3.5);
+  for (const st of list.slice(0, 5)) {
+    rr(ctx, MX, ry - 10, 13, 13, 3.5);
     ctx.fillStyle = st.color; ctx.fill();
     ctx.font = 'bold 12.5px system-ui, sans-serif';
     ctx.fillStyle = '#f5f0dc';
-    ctx.fillText(st.name, RX + 20, ry + 1);
+    ctx.fillText(st.name, MX + 20, ry + 1);
     ctx.font = '11px system-ui, sans-serif';
     ctx.fillStyle = st.color;
     const nw = ctx.measureText(st.name).width;
-    ctx.fillText(st.remain, RX + 26 + nw, ry + 1);
+    ctx.fillText(st.remain, MX + 26 + nw, ry + 1);
     ctx.fillStyle = 'rgba(245,240,220,0.62)';
-    wrapText(ctx, st.desc, RX + 20, ry + 14, RW - 24, 13.5);
-    ry += 30;
+    wrapText(ctx, st.desc, MX + 20, ry + 14, MW - 24, 13.5);
+    ry += 36;
+  }
+  if (list.length > 5) {
+    ctx.font = 'italic 11px Georgia, serif';
+    ctx.fillStyle = 'rgba(245,240,220,0.5)';
+    ctx.fillText(`…and ${list.length - 5} more — the chips under the map keep count.`, MX, ry - 4);
+    ry += 10;
   }
   ry += 6;
-  ry = section(RX, ry, 'ERRANDS OF THE HOLLOW');
-  ctx.font = '12px system-ui, sans-serif';
+  ry = section(MX, ry, 'ERRANDS OF THE HOLLOW', MW);
+  ctx.font = '11.5px system-ui, sans-serif';
   const n = S.npc;
   const quests = [];
-  quests.push(!n.metMoss ? 'Moss of the garden — unmet, somewhere green'
-    : n.questMoss === 'active' ? `Moss’s pot — berries in hand: ${Math.min(S.inv.berries, 3)} / 3`
-    : n.questMoss === 'done' ? 'Moss’s stew — 2 wood a bowl, whenever' : 'Moss — met');
-  quests.push(!n.metSera ? 'The Duchess of the ruins — unmet; she keeps dusk hours'
-    : n.questSera === 'active' ? `A dish for the Duchess — ${S.inv.roast > 0 ? 'a roast, ready to present' : 'cook a berry at a campfire'}`
-    : 'The Duchess — tolerated, which is her word for fond');
-  quests.push(!n.metYuki ? 'Yuki of the frost shrine — unmet, far in the snow'
-    : n.questYuki === 'active' ? `Moonpetals for the shrine — in hand: ${Math.min(S.inv.moonpetal, 2)} / 2`
-    : 'The shrine brews — 1 moonpetal, one pot of tea');
-  quests.push(!n.metSally ? 'Sally of the dunes — unmet; bring stones'
-    : !n.sallyTraded ? `Sally’s bargain — stone in hand: ${Math.min(S.inv.stone, 3)} / 3`
-    : 'Sally’s cakes — 2 stone a slice, while stones last');
-  quests.push(!n.metLunara ? 'Lunara of the moon altar — unmet; she keeps the night'
-    : n.questLunara === 'active' ? `Moonpetals for the altar — in hand: ${Math.min(S.inv.moonpetal, 2)} / 2`
-    : 'The Moonveil — your lantern wears the moon');
-  quests.push(!n.metSylvaris ? 'Sylvaris of the wood — unmet, somewhere in Emberwood'
-    : n.questSylvaris === 'active' ? `The ranger’s trial — bolt-felled: ${Math.min(3, S.boltKills - n.boltBase)} / 3`
-    : 'The Ranger’s Quiver — your bolts fly cheaper');
-  quests.push(!n.metAurelia ? 'Aurelia of the ruined tower — unmet; dawn hours'
-    : n.questAurelia === 'active' ? `Tea for the tower — ${S.inv.tea > 0 ? 'a cup, ready to carry up' : 'Yuki brews it, for a moonpetal'}`
-    : 'Featherfall — walk like you mean to fly');
-  quests.push(`Keeper’s Tablets — read ${S.tabletsRead.filter(Boolean).length} / 6`);
-  quests.push(S.shards >= 3 ? 'The beacon waits — carry the shards home' : `Ember Shards — gathered ${S.shards} / 3`);
+  quests.push(!n.metMoss ? 'Moss — unmet, somewhere green'
+    : n.questMoss === 'active' ? `Moss’s pot — berries ${Math.min(S.inv.berries, 3)}/3`
+    : n.questMoss === 'done' ? 'Moss’s stew — wood for a bowl' : 'Moss — met');
+  quests.push(!n.metSera ? 'The Duchess — unmet; dusk hours'
+    : n.questSera === 'active' ? `A roast for the Duchess — ${S.inv.roast > 0 ? 'ready' : 'cook one'}`
+    : 'The Duchess — fond, her word');
+  quests.push(!n.metYuki ? 'Yuki — unmet, far in the snow'
+    : n.questYuki === 'active' ? `Shrine petals — ${Math.min(S.inv.moonpetal, 2)}/2`
+    : 'The shrine brews tea — 1 petal');
+  quests.push(!n.metSally ? 'Sally — unmet; bring stones'
+    : !n.sallyTraded ? `Sally’s bargain — stone ${Math.min(S.inv.stone, 3)}/3`
+    : 'Sally’s cakes — stone a slice');
+  quests.push(!n.metLunara ? 'Lunara — unmet; night hours'
+    : n.questLunara === 'active' ? `Altar petals — ${Math.min(S.inv.moonpetal, 2)}/2`
+    : 'The Moonveil — worn');
+  quests.push(!n.metSylvaris ? 'Sylvaris — unmet, in Emberwood'
+    : n.questSylvaris === 'active' ? `Ranger’s trial — bolt-felled ${Math.min(3, S.boltKills - n.boltBase)}/3`
+    : 'The Quiver — bolts fly cheaper');
+  quests.push(!n.metAurelia ? 'Aurelia — unmet; dawn hours'
+    : n.questAurelia === 'active' ? `Tea for the tower — ${S.inv.tea > 0 ? 'ready' : 'brew it first'}`
+    : 'Featherfall — worn light');
+  quests.push(!n.metFaylith ? 'Faylith — unmet, in a green glade'
+    : n.questFaylith === 'active' ? `A picnic for the glade — cake ${S.inv.cake > 0 ? '✓' : '…'} · tea ${S.inv.tea > 0 ? '✓' : '…'}`
+    : 'The Glimmer — worn on the light');
+  quests.push(!n.metKaida ? 'Kaida — unmet; ember hours'
+    : n.questKaida === 'active' ? 'The Mountain’s measure — fell the Hulk'
+    : n.questKaida === 'ready' ? 'Kaida waits — the mountain is felled'
+    : 'Dragonscale — worn in the blood');
+  quests.push(`Keeper’s Tablets — ${S.tabletsRead.filter(Boolean).length} / 6 read`);
+  quests.push(S.shards >= 3 ? 'The beacon waits — carry them home' : `Ember Shards — gathered ${S.shards} / 3`);
   for (const q of quests) {
     ctx.fillStyle = 'rgba(216,178,92,0.85)';
-    ctx.fillText('·', RX + 2, ry);
+    ctx.fillText('·', MX + 2, ry);
     ctx.fillStyle = 'rgba(245,240,220,0.85)';
-    ry = wrapText(ctx, q, RX + 12, ry, RW - 14, 14) + 16; // long errands wrap; step past every line drawn
+    ctx.fillText(q, MX + 12, ry);
+    ry += 15.5;
+  }
+
+  // the right column: first the heart's ledger — every living person of the
+  // Hollow, how warmly they hold the keeper (Bram keeps no ledger; the dead
+  // do not hold opinions, only regrets)
+  let dy = section(RX, Y + 88, 'AFFINITY', RW);
+  for (const id of AFFINITY_IDS) {
+    const soc = NPC_SOCIAL[id];
+    const v = S.affinity[id];
+    ctx.fillStyle = soc.color;
+    ctx.beginPath(); ctx.arc(RX + 5, dy - 4, 3.4, 0, Math.PI * 2); ctx.fill();
+    ctx.font = 'bold 12px system-ui, sans-serif';
+    ctx.fillStyle = '#f5f0dc';
+    ctx.fillText(soc.name, RX + 15, dy);
+    // their people, in a smaller hand after the name — ten rows now, and
+    // the column keeps its manners by breathing a little tighter
+    const nameW = ctx.measureText(soc.name).width;
+    ctx.font = '9.5px system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(245,240,220,0.5)';
+    ctx.fillText(RACES[NPC_RACE[id]].name, RX + 21 + nameW, dy);
+    const filled = Math.round(v / 25);
+    ctx.textAlign = 'right';
+    ctx.font = '11px system-ui, sans-serif';
+    ctx.fillStyle = '#ff8fab';
+    ctx.fillText('♥'.repeat(filled) + '♡'.repeat(4 - filled), RX + RW - 62, dy);
+    ctx.font = '10.5px system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(245,240,220,0.7)';
+    ctx.fillText(`${affTierName(v)} ${v}`, RX + RW, dy);
+    ctx.textAlign = 'left';
+    dy += 17;
+  }
+  dy += 6;
+  // then the Hollow's politics: ten factions, their standing, their count
+  dy = section(RX, dy, 'DIPLOMACY', RW);
+  const standingColor = (rep) => (rep <= -50 ? '#e06a5a' : rep <= -10 ? '#e8a33d' : rep < 30 ? 'rgba(245,240,220,0.55)' : rep < 70 ? '#a8d86a' : '#7fd6c9');
+  for (const f of FACTIONS) {
+    const rep = S.rep[f.id];
+    ctx.font = '12px system-ui, sans-serif';
+    ctx.fillStyle = '#f5f0dc';
+    ctx.fillText(f.name, RX, dy);
+    ctx.textAlign = 'right';
+    ctx.font = 'bold 11px system-ui, sans-serif';
+    ctx.fillStyle = standingColor(rep);
+    ctx.fillText(`${standingName(rep)} · ${rep > 0 ? '+' : ''}${rep}`, RX + RW, dy);
+    ctx.textAlign = 'left';
+    dy += 17;
   }
 
   ctx.font = '11.5px system-ui, sans-serif';
   ctx.fillStyle = 'rgba(245,240,220,0.5)';
   ctx.textAlign = 'center';
-  ctx.fillText('C or Esc — close · the world waits, but the night does not hurry', VIEW_W / 2, Y + H - 14);
+  ctx.fillText('T — calling, arms & craft · C or Esc — close · the world waits, but the night does not hurry', VIEW_W / 2, Y + H - 14);
+  ctx.textAlign = 'left';
+}
+
+// ---------------- the ledger's second page: calling, arms & craft ----------------
+// The keeper as the Hollow's crafts know them: the path they walk, what they
+// wear into the dark, how surely each kind of weapon sits in their hands,
+// and what the Tree has taught them. 1 / 2 / 3 cycle what is worn.
+function panelFrame(ctx, title, subtitle) {
+  const W = 840, H = 524, X = (VIEW_W - W) / 2, Y = (VIEW_H - H) / 2;
+  ctx.fillStyle = 'rgba(4,5,9,0.5)';
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  rr(ctx, X, Y, W, H, 14);
+  ctx.fillStyle = 'rgba(9,11,18,0.96)'; ctx.fill();
+  ctx.strokeStyle = 'rgba(216,178,92,0.5)'; ctx.lineWidth = 1.4; ctx.stroke();
+  rr(ctx, X + 5, Y + 5, W - 10, H - 10, 10);
+  ctx.strokeStyle = 'rgba(255,255,255,0.10)'; ctx.lineWidth = 1; ctx.stroke();
+  ctx.textAlign = 'center';
+  try { ctx.letterSpacing = '4px'; } catch { /* older engines: no harm done */ }
+  ctx.font = 'bold 21px Georgia, serif';
+  ctx.fillStyle = '#f7e8bd';
+  ctx.fillText(title, VIEW_W / 2, Y + 38);
+  try { ctx.letterSpacing = '0px'; } catch { /* as above */ }
+  ctx.font = '12.5px system-ui, sans-serif';
+  ctx.fillStyle = 'rgba(245,240,220,0.8)';
+  ctx.fillText(subtitle, VIEW_W / 2, Y + 60);
+  ctx.textAlign = 'left';
+  ctx.strokeStyle = 'rgba(216,178,92,0.35)';
+  ctx.beginPath(); ctx.moveTo(X + 26, Y + 72); ctx.lineTo(X + W - 26, Y + 72); ctx.stroke();
+  return { X, Y, W, H };
+}
+
+function panelSection(ctx, x, y, title, w) {
+  ctx.font = 'bold 11px system-ui, sans-serif';
+  try { ctx.letterSpacing = '2.5px'; } catch { /* as above */ }
+  ctx.fillStyle = '#d8b25c';
+  ctx.fillText(title, x, y);
+  try { ctx.letterSpacing = '0px'; } catch { /* as above */ }
+  ctx.strokeStyle = 'rgba(216,178,92,0.25)';
+  ctx.beginPath(); ctx.moveTo(x, y + 5); ctx.lineTo(x + w, y + 5); ctx.stroke();
+  return y + 20;
+}
+
+function drawGearPanel(ctx, S) {
+  const { X, Y, W, H } = panelFrame(ctx, 'THE KEEPER’S CRAFT',
+    S.cls && CLASS_BY_ID[S.cls] ? `${CLASS_BY_ID[S.cls].name} · Day ${S.day} · ${BIOME_NAMES[S.biome] || 'Emberwood'}` : 'Unchosen — the lantern waits');
+  const LX = X + 26, LW = 256;
+  const MX = X + 302, MW = 256;
+  const RX = X + 578, RW = W - 578 - 26;
+  const c = S.cls && CLASS_BY_ID[S.cls];
+
+  // left: the calling
+  let ly = panelSection(ctx, LX, Y + 88, 'CALLING', LW);
+  if (c) {
+    ctx.font = 'bold 19px Georgia, serif';
+    ctx.fillStyle = c.color;
+    ctx.fillText(c.name, LX, ly + 8);
+    ly += 30;
+    ctx.font = '11.5px system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(245,240,220,0.85)';
+    wrapText(ctx, c.desc, LX, ly, LW - 4, 15);
+    ly += 62;
+    ctx.font = '11.5px system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(245,240,220,0.75)';
+    wrapText(ctx, `Blood — Human · ${RACES.human.blurb}`, LX, ly, LW - 4, 14);
+    ly += 30;
+    ctx.font = '12px system-ui, sans-serif';
+    ctx.fillStyle = '#f5f0dc';
+    ctx.fillText(`Signature arm — ${WEAPON_TYPE_NAMES[c.sig]}`, LX, ly);
+    ly += 17;
+    ctx.fillStyle = 'rgba(245,240,220,0.75)';
+    ctx.fillText(c.stats, LX, ly);
+    ly += 17;
+    if ((S.secondSig || []).length) {
+      ctx.fillStyle = '#ffe98a';
+      ctx.fillText(`Second signature — ${S.secondSig.map((t) => WEAPON_TYPE_NAMES[t]).join(', ')}`, LX, ly);
+      ly += 17;
+    }
+    if (S.classEvent) {
+      ctx.fillStyle = '#ffe98a';
+      wrapText(ctx, 'A vision stirs: mastery calls. Speak with Bram by the beacon, at night.', LX, ly, LW - 4, 15);
+      ly += 32;
+    }
+    if (S.pendingChoice) {
+      ctx.fillStyle = '#ffe98a';
+      wrapText(ctx, 'Bram’s door stands open — close this page: 1 for the new path, 2 for the second signature.', LX, ly, LW - 4, 15);
+      ly += 32;
+    }
+  }
+  ly += 6;
+  ly = panelSection(ctx, LX, ly, 'THE TREE', LW);
+  ctx.font = '12.5px system-ui, sans-serif';
+  ctx.fillStyle = '#f5f0dc';
+  ctx.fillText(`Skill points — ${S.skillPts || 0}`, LX, ly);
+  ly += 17;
+  ctx.font = '11.5px system-ui, sans-serif';
+  ctx.fillStyle = 'rgba(245,240,220,0.7)';
+  wrapText(ctx, 'Earned at dawn, for errands done, for souls won over and for the Hulk felled. K opens the Tree.', LX, ly, LW - 4, 15);
+  ly += 50; // the note above wraps to three lines
+  ly = panelSection(ctx, LX, ly, 'YOUR NATURE — TRAITS', LW);
+  const myTraits = (S.traits || []).map((id) => TRAIT_BY_ID[id]).filter(Boolean);
+  if (!myTraits.length) {
+    ctx.font = 'italic 11.5px Georgia, serif';
+    ctx.fillStyle = 'rgba(245,240,220,0.55)';
+    ctx.fillText('None chosen — the road in was hurried.', LX, ly);
+    ly += 16;
+  }
+  for (const t of myTraits) {
+    ctx.font = 'bold 12px system-ui, sans-serif';
+    ctx.fillStyle = '#ffe98a';
+    ctx.fillText(t.name, LX, ly);
+    ly += 13;
+    ctx.font = '10.5px system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(245,240,220,0.7)';
+    wrapText(ctx, t.desc, LX + 10, ly, LW - 14, 13);
+    ly += 26;
+  }
+
+  // middle: what is worn, and what is carried
+  let my = panelSection(ctx, MX, Y + 88, 'EQUIPMENT — 1 · 2 · 3 TO CYCLE', MW);
+  const slotRow = (label, id, keyHint) => {
+    const g = id && GEAR[id];
+    ctx.font = 'bold 10.5px system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(216,178,92,0.9)';
+    ctx.fillText(`${label}  [${keyHint}]`, MX, my);
+    my += 15;
+    if (g) {
+      if (g.slot === 'weapon') drawWeaponShape(ctx, g.type, g.elem, MX + 8, my - 3, 1.1);
+      ctx.font = 'bold 13px system-ui, sans-serif';
+      ctx.fillStyle = '#f5f0dc';
+      ctx.fillText(g.name, MX + 20, my);
+      my += 14;
+      ctx.font = '11px system-ui, sans-serif';
+      ctx.fillStyle = ELEMENT_COLORS[g.elem] || 'rgba(245,240,220,0.7)';
+      const detail = g.slot === 'weapon'
+        ? `${WEAPON_TYPE_NAMES[g.type]} · ${ELEMENT_NAMES[g.elem]} · damage ${g.dmg}${penaltyOf(S, g.type) > 0 ? ` · off-path −${penaltyOf(S, g.type)}%` : ' · signature weight'}`
+        : g.slot === 'armour' ? `Armour · harm −${Math.round(g.def * 100)}%` : `Charm · ${g.blurb}`;
+      ctx.fillText(detail, MX + 20, my);
+      my += 13;
+      ctx.font = 'italic 10.5px Georgia, serif';
+      ctx.fillStyle = 'rgba(245,240,220,0.55)';
+      ctx.fillText(g.blurb, MX + 20, my);
+      my += 20;
+    } else {
+      ctx.font = 'italic 12px Georgia, serif';
+      ctx.fillStyle = 'rgba(245,240,220,0.5)';
+      ctx.fillText(label === 'CHARM' ? 'Nothing worn — and the belt is bare for it' : 'Bare hands, and the Hollow’s opinion of them', MX + 20, my);
+      my += 33;
+    }
+  };
+  slotRow('WEAPON', S.gear && S.gear.weapon, '1');
+  slotRow('ARMOUR', S.gear && S.gear.armour, '2');
+  slotRow('CHARM', S.gear && S.gear.charm, '3');
+  my += 2;
+  my = panelSection(ctx, MX, my, 'IN YOUR PACK', MW);
+  ctx.font = '10.5px system-ui, sans-serif';
+  const ownedIds = GEAR_ORDER.filter((id) => S.gear && S.gear.owned[id]);
+  if (!ownedIds.length) {
+    ctx.fillStyle = 'rgba(245,240,220,0.5)';
+    ctx.fillText('Nothing yet — the forge and the fallen provide.', MX, my);
+    my += 14;
+  }
+  for (const id of ownedIds) {
+    const g = GEAR[id];
+    const worn = S.gear.weapon === id || S.gear.armour === id || S.gear.charm === id;
+    ctx.fillStyle = worn ? '#ffe98a' : 'rgba(245,240,220,0.72)';
+    const tag = g.slot === 'weapon' ? `${WEAPON_TYPE_NAMES[g.type]} ${g.dmg}` : g.slot === 'armour' ? `−${Math.round(g.def * 100)}%` : 'charm';
+    ctx.fillText(`${worn ? '▸ ' : '· '}${g.name} (${tag})`, MX, my);
+    my += 13.5;
+  }
+
+  // right: the hands' education, and the arts they have been taught
+  let ry = panelSection(ctx, RX, Y + 88, 'PROFICIENCY', RW);
+  for (const t of WEAPON_TYPES) {
+    const v = Math.floor((S.prof && S.prof[t]) || 0);
+    const sig = isSigOf(S, t);
+    ctx.font = 'bold 11.5px system-ui, sans-serif';
+    ctx.fillStyle = sig ? '#ffe98a' : '#f5f0dc';
+    ctx.fillText(WEAPON_TYPE_NAMES[t], RX, ry);
+    ctx.textAlign = 'right';
+    ctx.font = '10.5px system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(245,240,220,0.7)';
+    ctx.fillText(sig ? `${v} · signature` : `${v} · −${penaltyOf(S, t)}%`, RX + RW, ry);
+    ctx.textAlign = 'left';
+    rr(ctx, RX, ry + 5, RW, 6, 3);
+    ctx.fillStyle = 'rgba(255,255,255,0.10)'; ctx.fill();
+    if (v > 0) {
+      rr(ctx, RX, ry + 5, Math.max(4, (RW * v) / 100), 6, 3);
+      ctx.fillStyle = sig ? '#ffd23d' : '#7fb2e0'; ctx.fill();
+    }
+    ry += 27;
+  }
+  ry += 4;
+  ry = panelSection(ctx, RX, ry, 'SKILLS LEARNED', RW);
+  if (!S.skills || !S.skills.length) {
+    ctx.font = 'italic 11.5px Georgia, serif';
+    ctx.fillStyle = 'rgba(245,240,220,0.55)';
+    wrapText(ctx, 'None yet — the Tree’s Ember Arts branch teaches seven, one to an element.', RX, ry, RW - 4, 15);
+    ry += 32;
+  }
+  (S.skills || []).forEach((id, i) => {
+    const sk = SKILLS[id];
+    ctx.font = 'bold 12px system-ui, sans-serif';
+    ctx.fillStyle = ELEMENT_COLORS[sk.elem];
+    ctx.fillText(i < 4 ? `[${i + 1}] ${sk.name}` : `${sk.name} (unslotted)`, RX, ry);
+    ctx.font = '10.5px system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(245,240,220,0.65)';
+    ctx.fillText(`${ELEMENT_NAMES[sk.elem]} · ${sk.cost} Emberlight`, RX + 14, ry + 12);
+    ry += 27;
+  });
+
+  ctx.font = '11.5px system-ui, sans-serif';
+  ctx.fillStyle = 'rgba(245,240,220,0.5)';
+  ctx.textAlign = 'center';
+  ctx.fillText('1 weapon · 2 armour · 3 charm — cycle what you wear · T — back to the ledger · C or Esc — close', VIEW_W / 2, Y + H - 14);
+  ctx.textAlign = 'left';
+}
+
+// ---------------- the skill tree (K) -----------------------------------------
+// Three branches against the dark: the Craft that keeps a keeper whole, the
+// Arts that spend their light, and the Body that endures. A point a node,
+// bought by letter, and the points themselves counted in dawns and deeds.
+function drawSkillTree(ctx, S) {
+  const W = 880, H = 500, X = (VIEW_W - W) / 2, Y = (VIEW_H - H) / 2;
+  ctx.fillStyle = 'rgba(4,5,9,0.55)';
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  rr(ctx, X, Y, W, H, 14);
+  ctx.fillStyle = 'rgba(9,11,18,0.96)'; ctx.fill();
+  ctx.strokeStyle = 'rgba(216,178,92,0.5)'; ctx.lineWidth = 1.4; ctx.stroke();
+  rr(ctx, X + 5, Y + 5, W - 10, H - 10, 10);
+  ctx.strokeStyle = 'rgba(255,255,255,0.10)'; ctx.lineWidth = 1; ctx.stroke();
+  ctx.textAlign = 'center';
+  try { ctx.letterSpacing = '4px'; } catch { /* as above */ }
+  ctx.font = 'bold 21px Georgia, serif';
+  ctx.fillStyle = '#f7e8bd';
+  ctx.fillText('THE SKILL TREE', VIEW_W / 2, Y + 38);
+  try { ctx.letterSpacing = '0px'; } catch { /* as above */ }
+  ctx.font = '12.5px system-ui, sans-serif';
+  ctx.fillStyle = S.skillPts > 0 ? '#ffe98a' : 'rgba(245,240,220,0.8)';
+  ctx.fillText(`Skill points — ${S.skillPts || 0} · a dawn, an errand, a soul or a Hulk earns one`, VIEW_W / 2, Y + 60);
+  ctx.textAlign = 'left';
+  ctx.strokeStyle = 'rgba(216,178,92,0.35)';
+  ctx.beginPath(); ctx.moveTo(X + 26, Y + 72); ctx.lineTo(X + W - 26, Y + 72); ctx.stroke();
+
+  const colW = 272, gap = (W - 52 - colW * 3) / 2;
+  TREE_BRANCHES.forEach((br, bi) => {
+    const bx = X + 26 + bi * (colW + gap);
+    let by = panelSection(ctx, bx, Y + 92, br.name.toUpperCase(), colW);
+    for (const node of TREE_NODES.filter((n) => n.branch === br.id)) {
+      const learned = !!(S.tree && S.tree[node.id]);
+      const afford = (S.skillPts || 0) > 0;
+      const letter = node.key.replace('Key', '');
+      ctx.font = 'bold 12.5px system-ui, sans-serif';
+      ctx.fillStyle = learned ? '#a8d86a' : afford ? '#f5f0dc' : 'rgba(245,240,220,0.55)';
+      const sk = node.skill && SKILLS[node.skill];
+      if (sk) { // the arts wear their element
+        ctx.fillStyle = learned ? '#a8d86a' : ELEMENT_COLORS[sk.elem];
+      }
+      ctx.fillText(learned ? `✓ ${node.name}` : `[${letter}] ${node.name}`, bx, by);
+      ctx.textAlign = 'right';
+      ctx.font = '10.5px system-ui, sans-serif';
+      ctx.fillStyle = learned ? 'rgba(168,216,106,0.8)' : 'rgba(255,233,168,0.75)';
+      ctx.fillText(learned ? 'learned' : '1 pt', bx + colW, by);
+      ctx.textAlign = 'left';
+      ctx.font = '10.5px system-ui, sans-serif';
+      ctx.fillStyle = 'rgba(245,240,220,0.6)';
+      ctx.fillText(node.desc, bx + 12, by + 13);
+      by += 30;
+    }
+  });
+
+  ctx.font = '11.5px system-ui, sans-serif';
+  ctx.fillStyle = 'rgba(245,240,220,0.5)';
+  ctx.textAlign = 'center';
+  ctx.fillText('Press a node’s letter to learn it · K or Esc — close', VIEW_W / 2, Y + H - 14);
+  ctx.textAlign = 'left';
+}
+
+// ---------------- the choosing of a calling -------------------------------------
+// Between the title and the first dawn: five paths, laid out as cards, and
+// the number keys to walk one. The Hollow will hold the keeper to it —
+// unless mastery, one day, opens Bram's door.
+function drawClassSelect(ctx, S) {
+  ctx.fillStyle = 'rgba(5,7,16,0.82)';
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  ctx.textAlign = 'center';
+  try { ctx.letterSpacing = '4px'; } catch { /* as above */ }
+  ctx.font = 'bold 30px Georgia, serif';
+  ctx.fillStyle = '#f7e8bd';
+  ctx.fillText('CHOOSE YOUR CALLING', VIEW_W / 2, 84);
+  try { ctx.letterSpacing = '0px'; } catch { /* as above */ }
+  ctx.font = '13px system-ui, sans-serif';
+  ctx.fillStyle = 'rgba(245,240,220,0.8)';
+  ctx.fillText('Every keeper walks a path, and every path has its arm. With your signature weapon you strike at full weight;', VIEW_W / 2, 110);
+  ctx.fillText('with any other, at 55% — until proficiency buys the difference back. Press 1–5 — then choose two traits, the nature you bring.', VIEW_W / 2, 128);
+
+  const cw = 168, ch = 300, gap = 12;
+  const totalW = cw * CLASSES.length + gap * (CLASSES.length - 1);
+  const x0 = (VIEW_W - totalW) / 2, y0 = 152;
+  CLASSES.forEach((c, i) => {
+    const x = x0 + i * (cw + gap);
+    rr(ctx, x, y0, cw, ch, 12);
+    ctx.fillStyle = 'rgba(10,12,20,0.92)'; ctx.fill();
+    ctx.strokeStyle = c.color; ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.font = 'bold 22px system-ui, sans-serif';
+    ctx.fillStyle = c.color;
+    ctx.fillText(String(i + 1), x + cw / 2, y0 + 34);
+    ctx.font = 'bold 17px Georgia, serif';
+    ctx.fillStyle = '#f5f0dc';
+    ctx.fillText(c.name, x + cw / 2, y0 + 62);
+    const starter = GEAR[c.starter];
+    drawWeaponShape(ctx, starter.type, starter.elem, x + cw / 2, y0 + 92, 1.7);
+    ctx.font = 'bold 11.5px system-ui, sans-serif';
+    ctx.fillStyle = ELEMENT_COLORS[starter.elem];
+    ctx.fillText(`${starter.name}`, x + cw / 2, y0 + 116);
+    ctx.font = '10.5px system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(245,240,220,0.75)';
+    ctx.fillText(`Signature — ${WEAPON_TYPE_NAMES[c.sig]} · ${ELEMENT_NAMES[starter.elem]} ${starter.dmg}`, x + cw / 2, y0 + 132);
+    ctx.font = '11px system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(245,240,220,0.85)';
+    const statLines = c.stats.split(' · ');
+    statLines.forEach((ln, li) => ctx.fillText(ln, x + cw / 2, y0 + 156 + li * 15));
+    ctx.font = 'italic 10.5px Georgia, serif';
+    ctx.fillStyle = 'rgba(245,240,220,0.6)';
+    wrapText(ctx, c.desc, x + cw / 2, y0 + 216, cw - 20, 14);
+  });
+  ctx.font = '12px system-ui, sans-serif';
+  ctx.fillStyle = 'rgba(245,240,220,0.55)';
+  ctx.fillText('Master an arm outside your calling, and an old ghost by the beacon may have words for you.', VIEW_W / 2, y0 + ch + 30);
+  ctx.textAlign = 'left';
+}
+
+// ---------------- the choosing of a nature --------------------------------------
+// The calling chosen, the keeper's nature remains: two traits of the
+// eighteen, taken by letter — every gift with its price printed beside it,
+// in the open, as the Hollow insists. Press a letter to take a trait, and
+// again to put it back; with two held, Enter takes up the lantern.
+function drawTraitSelect(ctx, S) {
+  ctx.fillStyle = 'rgba(5,7,16,0.82)';
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  ctx.textAlign = 'center';
+  try { ctx.letterSpacing = '4px'; } catch { /* older engines: no harm done */ }
+  ctx.font = 'bold 30px Georgia, serif';
+  ctx.fillStyle = '#f7e8bd';
+  ctx.fillText('CHOOSE YOUR NATURE', VIEW_W / 2, 64);
+  try { ctx.letterSpacing = '0px'; } catch { /* as above */ }
+  ctx.font = '13px system-ui, sans-serif';
+  ctx.fillStyle = 'rgba(245,240,220,0.8)';
+  const c = S.cls && CLASS_BY_ID[S.cls];
+  ctx.fillText(
+    `A ${c ? c.name : 'keeper'} of Human blood — Emberlight +5%, proficiency +10%, and every road open. Now, two traits of your own:`,
+    VIEW_W / 2, 90);
+  ctx.fillText('press a trait’s letter to take it, and again to put it back. Two held, Enter takes up the lantern.', VIEW_W / 2, 108);
+
+  const colX = [52, 492], colW = 416, rowH = 40, y0 = 128;
+  ctx.textAlign = 'left';
+  PICKABLE_TRAITS.forEach((t, i) => {
+    const col = i < 9 ? 0 : 1;
+    const x = colX[col], y = y0 + (i % 9) * rowH;
+    const held = (S.traits || []).includes(t.id);
+    rr(ctx, x, y, colW, rowH - 6, 9);
+    ctx.fillStyle = held ? 'rgba(60,48,16,0.92)' : 'rgba(10,12,20,0.88)';
+    ctx.fill();
+    ctx.strokeStyle = held ? '#ffd23d' : 'rgba(255,255,255,0.18)';
+    ctx.lineWidth = held ? 1.6 : 1;
+    ctx.stroke();
+    ctx.font = 'bold 13px system-ui, sans-serif';
+    ctx.fillStyle = held ? '#ffd23d' : 'rgba(245,240,220,0.75)';
+    ctx.fillText(`[${TRAIT_KEYS[i]}]`, x + 12, y + 16);
+    ctx.fillStyle = held ? '#ffeec2' : '#f5f0dc';
+    ctx.fillText(t.name, x + 44, y + 16);
+    if (held) {
+      ctx.fillStyle = '#ffd23d';
+      ctx.fillText('✓ held', x + colW - 46, y + 16);
+    }
+    ctx.font = '10.5px system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(245,240,220,0.62)';
+    ctx.fillText(t.desc, x + 44, y + 29);
+  });
+  ctx.textAlign = 'center';
+  const n = (S.traits || []).length;
+  ctx.font = 'bold 13.5px system-ui, sans-serif';
+  ctx.fillStyle = n === 2 ? '#ffe98a' : 'rgba(245,240,220,0.6)';
+  ctx.fillText(
+    n === 2 ? 'Two held — press Enter, and take up the lantern'
+      : `Choose ${2 - n} more — ${n} of 2 held`,
+    VIEW_W / 2, y0 + 9 * rowH + 26);
   ctx.textAlign = 'left';
 }

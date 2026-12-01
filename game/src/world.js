@@ -83,6 +83,7 @@ export function generateWorld(seed) {
     mossHome: null, pavilion: null, moonpetals: [], tablets: [],
     shrine: null, sallyCamp: null,
     moonAltar: null, rangerCamp: null, kaelithStall: null, ruinedTower: null,
+    fairyGlade: null, emberRoost: null,
     seedT: hashSeed(String(seed) + ':temp'), seedM: hashSeed(String(seed) + ':moist'),
     anchors: null, icePond: null, mirePools: [], mushrooms: [],
     deadTrees: [], succulents: [], bones: [],
@@ -493,6 +494,39 @@ export function generateWorld(seed) {
       ...folkAvoid, ...world.tablets.map((t) => [t.x, t.y, 210]),
     ], 30);
     world.tablets.push({ x: s.x, y: s.y, r: 14, id: 5 });
+  }
+
+  // ---- the last two households ---------------------------------------------
+  // Raised after even the Peoples' tablet has had its pick of the stream,
+  // so no older stone in the Hollow moves. Faylith's glade keeps to
+  // Emberwood's green; Kaida's roost stands in the Ashen Dunes, where a
+  // dragonborn can be properly warm.
+  {
+    const spot = inBiome('emberwood', cx, cy, [200, 700], folkAvoid, 40)
+      || drySpot(260, 760, folkAvoid, 40);
+    const ring = [];
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2 + rng.range(-0.1, 0.1);
+      ring.push({
+        x: spot.x + Math.cos(a) * 30, y: spot.y + Math.sin(a) * 30 * 0.74,
+        s: rng.range(0.7, 1.2), phase: rng.range(0, Math.PI * 2),
+      });
+    }
+    world.fairyGlade = { x: spot.x, y: spot.y, ring, stand: { x: spot.x + 2, y: spot.y + 8 } };
+    clearAround(spot.x, spot.y, 56);
+    folkAvoid.push([spot.x, spot.y, 170]);
+  }
+  {
+    const spot = inBiome('dunes', duneA.x, duneA.y, [50, 380], folkAvoid, 44)
+      || drySpot(300, 900, folkAvoid, 44);
+    world.emberRoost = {
+      x: spot.x, y: spot.y,
+      spire: { x: spot.x - 12, y: spot.y - 12, r: 15 },
+      hoard: { x: spot.x + 27, y: spot.y + 15 },
+      stand: { x: spot.x + 8, y: spot.y + 13 },
+    };
+    clearAround(spot.x, spot.y, 58);
+    folkAvoid.push([spot.x, spot.y, 170]);
   }
   return world;
 }
