@@ -2,7 +2,11 @@
 // beyond the system stack. The world is painted in daylight colours, then a
 // warm dawn/dusk wash and a darkness pass (with light holes punched for the
 // lantern, campfires and shelters) give the day/night cycle its mood.
-import { VIEW_W, VIEW_H, WORLD_W, WORLD_H, LIGHT, COSTS, TITLE, SUBTITLE, STORY, OBJECTIVE } from './config.js';
+import {
+  VIEW_W, VIEW_H, WORLD_W, WORLD_H, LIGHT, COSTS, TITLE, SUBTITLE, STORY, OBJECTIVE,
+  EMBER_MAX, SURGE_CD, BIOME_NAMES, WEATHER_NAMES,
+} from './config.js';
+import { biomeWeights } from './world.js';
 
 let lightCanvas = null;
 function getLightCanvas() {
@@ -25,6 +29,75 @@ const mossAbout = (S) => !isNightTod(S.tod);
 const bramAbout = (S) => isNightTod(S.tod);
 const seraAbout = (S) => S.tod >= 0.46 && S.tod < 0.985;
 const bramXY = (S) => ({ x: S.world.beacon.x + 48, y: S.world.beacon.y + 18 });
+const sallyAbout = (S) => !isNightTod(S.tod); // day and dusk; the tent shuts at night
+const yukiXY = (S) => S.world.shrine.stand;
+const sallyXY = (S) => S.world.sallyCamp.stand;
+const bloodMoon = (S) => S.day % 3 === 0;
+
+// ---- the baked lands --------------------------------------------------------
+// The four lands are painted once per world onto an offscreen canvas at low
+// resolution; drawn back with smoothing, their borders stay soft and organic.
+// A matching miniature is baked for the minimap's biome tinting.
+const BIOME_COLORS = {
+  emberwood: [96, 140, 74], frostmere: [198, 210, 220],
+  dunes: [208, 180, 122], mirefen: [72, 90, 56],
+};
+const GROUND_SCALE = 0.16;
+let groundCache = null;
+function buildGround(S) {
+  const w = Math.round(WORLD_W * GROUND_SCALE), h = Math.round(WORLD_H * GROUND_SCALE);
+  const gc = document.createElement('canvas');
+  gc.width = w; gc.height = h;
+  const g = gc.getContext('2d');
+  const img = g.createImageData(w, h);
+  const keys = ['emberwood', 'frostmere', 'dunes', 'mirefen'];
+  for (let py = 0; py < h; py++) {
+    for (let px = 0; px < w; px++) {
+      const wx = ((px + 0.5) / GROUND_SCALE), wy = ((py + 0.5) / GROUND_SCALE);
+      const bw = biomeWeights(S.world, wx, wy);
+      let r = 0, gg = 0, b = 0;
+      for (const k of keys) {
+        const c = BIOME_COLORS[k];
+        r += c[0] * bw[k]; gg += c[1] * bw[k]; b += c[2] * bw[k];
+      }
+      // grain, and the fen's baked-in dark pools
+      const grain = 0.93 + hash(px * 3.7 + py * 91.3) * 0.14;
+      if (bw.mirefen > 0.5) {
+        const pn = hash(Math.floor(wx / 90) * 17.3 + Math.floor(wy / 90) * 41.7);
+        if (pn > 0.62) { const dk = 0.62; r *= dk; gg *= dk; b *= dk; }
+      }
+      const i = (py * w + px) * 4;
+      img.data[i] = r * grain; img.data[i + 1] = gg * grain; img.data[i + 2] = b * grain;
+      img.data[i + 3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  // minimap tint: the same lands, thumbnailed
+  const MW = 150, MH = 100;
+  const mm = document.createElement('canvas');
+  mm.width = MW; mm.height = MH;
+  const mg = mm.getContext('2d');
+  const mimg = mg.createImageData(MW, MH);
+  for (let py = 0; py < MH; py++) {
+    for (let px = 0; px < MW; px++) {
+      const bw = biomeWeights(S.world, ((px + 0.5) / MW) * WORLD_W, ((py + 0.5) / MH) * WORLD_H);
+      let r = 0, gg = 0, b = 0;
+      for (const k of keys) {
+        const c = BIOME_COLORS[k];
+        r += c[0] * bw[k]; gg += c[1] * bw[k]; b += c[2] * bw[k];
+      }
+      const i = (py * MW + px) * 4;
+      mimg.data[i] = r * 0.6; mimg.data[i + 1] = gg * 0.6; mimg.data[i + 2] = b * 0.6;
+      mimg.data[i + 3] = 255;
+    }
+  }
+  mg.putImageData(mimg, 0, 0);
+  groundCache = { world: S.world, canvas: gc, minimap: mm };
+}
+function getGround(S) {
+  if (!groundCache || groundCache.world !== S.world) buildGround(S);
+  return groundCache;
+}
 
 function rr(ctx, x, y, w, h, r) {
   ctx.beginPath();
@@ -59,9 +132,14 @@ export function draw(ctx, S) {
   const dl = S.daylight;
   ctx.clearRect(0, 0, VIEW_W, VIEW_H);
 
-  // ---- ground ----
-  ctx.fillStyle = css(mix([26, 40, 28], [96, 140, 74], dl));
-  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  // ---- ground: the four lands, baked once and drawn soft ----
+  const ground = getGround(S);
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(ground.canvas,
+    cam.x * GROUND_SCALE, cam.y * GROUND_SCALE, VIEW_W * GROUND_SCALE, VIEW_H * GROUND_SCALE,
+    0, 0, VIEW_W, VIEW_H);
+  drawMirePools(ctx, S, cam);
+  drawIcePond(ctx, S, cam);
   drawPond(ctx, S, cam, dl);
   drawScatter(ctx, S, cam);
   drawGroundProps(ctx, S, cam);
@@ -83,6 +161,21 @@ export function draw(ctx, S) {
   const bz = S.world.pavilion.brazier;
   if (inView(bz.x, bz.y)) drawables.push({ y: bz.y + 4, f: () => drawBrazier(ctx, S, cam) });
   for (const t of S.world.tablets) if (inView(t.x, t.y)) drawables.push({ y: t.y + 4, f: () => drawTablet(ctx, S, t, cam) });
+  {
+    const sh = S.world.shrine;
+    if (inView(sh.gate.x, sh.gate.y, 130)) drawables.push({ y: sh.gate.y + 12, f: () => drawShrineGate(ctx, S, cam) });
+    if (inView(sh.lantern.x, sh.lantern.y)) drawables.push({ y: sh.lantern.y + 5, f: () => drawStoneLantern(ctx, S, cam) });
+    if (inView(sh.box.x, sh.box.y)) drawables.push({ y: sh.box.y + 6, f: () => drawOfferingBox(ctx, S, cam) });
+    const cp = S.world.sallyCamp;
+    if (inView(cp.tent.x, cp.tent.y, 130)) drawables.push({ y: cp.tent.y + 22, f: () => drawTent(ctx, S, cam) });
+    for (const cr of cp.crates) if (inView(cr.x, cr.y)) drawables.push({ y: cr.y + 6, f: () => drawCrate(ctx, S, cr, cam) });
+    if (inView(cp.lantern.x, cp.lantern.y)) drawables.push({ y: cp.lantern.y + 8, f: () => drawCampLantern(ctx, S, cam) });
+    if (inView(cp.wheel.x, cp.wheel.y)) drawables.push({ y: cp.wheel.y + 4, f: () => drawWheel(ctx, S, cam) });
+  }
+  for (const d of S.world.deadTrees) if (inView(d.x, d.y)) drawables.push({ y: d.y, f: () => drawDeadTree(ctx, S, d, cam) });
+  for (const su of S.world.succulents) if (inView(su.x, su.y)) drawables.push({ y: su.y, f: () => drawSucculent(ctx, S, su, cam) });
+  for (const bo of S.world.bones) if (inView(bo.x, bo.y)) drawables.push({ y: bo.y, f: () => drawBones(ctx, S, bo, cam) });
+  for (const c of S.critters || []) if (inView(c.x, c.y)) drawables.push({ y: c.y, f: () => drawCritter(ctx, S, c, cam) });
   if (mossAbout(S) && inView(S.npc.moss.x, S.npc.moss.y)) drawables.push({ y: S.npc.moss.y, f: () => drawMoss(ctx, S, cam) });
   if (seraAbout(S)) {
     const seat = S.world.pavilion.seat;
@@ -92,8 +185,17 @@ export function draw(ctx, S) {
     const bp = bramXY(S);
     if (inView(bp.x, bp.y)) drawables.push({ y: bp.y, f: () => drawBram(ctx, S, cam) });
   }
+  {
+    const yp = yukiXY(S); // Yuki keeps her shrine at every hour
+    if (inView(yp.x, yp.y)) drawables.push({ y: yp.y, f: () => drawYuki(ctx, S, cam) });
+  }
+  if (sallyAbout(S)) {
+    const sp = sallyXY(S);
+    if (inView(sp.x, sp.y)) drawables.push({ y: sp.y, f: () => drawSally(ctx, S, cam) });
+  }
   for (const sh of S.shades) if (inView(sh.x, sh.y)) drawables.push({ y: sh.y, f: () => drawShade(ctx, S, sh, cam) });
   if (S.mode !== 'over') drawables.push({ y: S.player.y, f: () => drawPlayer(ctx, S, cam) });
+  if (S.pip) drawables.push({ y: S.pip.y + 46, f: () => drawPip(ctx, S, cam) });
   drawables.sort((a, b) => a.y - b.y);
   for (const d of drawables) d.f();
 
@@ -109,7 +211,19 @@ export function draw(ctx, S) {
   drawDarkness(ctx, S, cam);
   drawFireflies(ctx, S, cam);
   drawMoonpetals(ctx, S, cam);
+  drawMushroomGlow(ctx, S, cam);
+  drawBolts(ctx, S, cam);
+  drawSurgeRing(ctx, S, cam);
   drawBroochSparkle(ctx, S);
+  drawWeather(ctx, S);
+  if (S.dawnFlash > 0.01) { // the Sunshard Glass, spending itself into morning
+    ctx.fillStyle = `rgba(255,240,200,${(S.dawnFlash * 0.55).toFixed(3)})`;
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  }
+  if (bloodMoon(S) && S.darkness > 0.05) { // the red moon stains what light remains
+    ctx.fillStyle = `rgba(150,32,24,${(0.07 * S.darkness).toFixed(3)})`;
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  }
   drawVignette(ctx);
   if (S.hurtFlash > 0.01) {
     // damage closes in from the edges of sight, never the middle
@@ -129,6 +243,7 @@ export function draw(ctx, S) {
     drawHUD(ctx, S);
     if (S.mode === 'pause') drawPause(ctx, S);
   }
+  drawToast(ctx, S);
   if (S.dialogue) drawDialogue(ctx, S);
 }
 
@@ -150,14 +265,82 @@ function drawPond(ctx, S, cam, dl) {
     const wob = Math.sin(S.time * 1.4 + i * 1.7) * 3;
     ctx.beginPath(); ctx.moveTo(sx - 9, sy); ctx.lineTo(sx + 9 + wob, sy); ctx.stroke();
   }
+  if (S.weather === 'rain') { // the rain writes its circles on the water
+    ctx.strokeStyle = 'rgba(220,235,250,0.4)';
+    ctx.lineWidth = 1.2;
+    for (let i = 0; i < 7; i++) {
+      const sx = x + (hash(i * 13 + 5) - 0.5) * p.rx * 1.5;
+      const sy = y + (hash(i * 19 + 8) - 0.5) * p.ry * 1.3;
+      const rr2 = ((S.time * 1.6 + hash(i * 29)) % 1) * 9;
+      ctx.globalAlpha = 0.5 * (1 - rr2 / 9);
+      ctx.beginPath(); ctx.ellipse(sx, sy, rr2, rr2 * 0.55, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+}
+
+// Frostmere's frozen pond: old ice under a skin of snow, with the light
+// caught in it. The keeper walks across — carefully, and without incident.
+function drawIcePond(ctx, S, cam) {
+  const p = S.world.icePond;
+  if (!p) return;
+  const x = p.x - cam.x, y = p.y - cam.y;
+  if (x + p.rx < -50 || x - p.rx > VIEW_W + 50 || y + p.ry < -50 || y - p.ry > VIEW_H + 50) return;
+  ctx.fillStyle = 'rgba(232,240,246,0.9)'; // snowy rim
+  ctx.beginPath(); ctx.ellipse(x, y, p.rx + 9, p.ry + 7, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#b9cfdf';
+  ctx.beginPath(); ctx.ellipse(x, y, p.rx, p.ry, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#cfe0ec';
+  ctx.beginPath(); ctx.ellipse(x - p.rx * 0.16, y - p.ry * 0.14, p.rx * 0.66, p.ry * 0.6, 0, 0, Math.PI * 2); ctx.fill();
+  // the sheen: pale bands that breathe with the light
+  ctx.save();
+  ctx.beginPath(); ctx.ellipse(x, y, p.rx, p.ry, 0, 0, Math.PI * 2); ctx.clip();
+  ctx.fillStyle = `rgba(255,255,255,${0.10 + Math.sin(S.time * 0.9) * 0.035})`;
+  ctx.beginPath(); ctx.ellipse(x - p.rx * 0.2, y - p.ry * 0.3, p.rx * 0.7, p.ry * 0.16, -0.35, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.08)';
+  ctx.beginPath(); ctx.ellipse(x + p.rx * 0.3, y + p.ry * 0.25, p.rx * 0.55, p.ry * 0.13, -0.35, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(110,140,170,0.45)'; ctx.lineWidth = 1.3; // cracks in the old ice
+  for (let i = 0; i < 4; i++) {
+    const cx0 = x + (hash(i * 23 + 4) - 0.5) * p.rx * 1.1;
+    const cy0 = y + (hash(i * 31 + 9) - 0.5) * p.ry * 1.1;
+    ctx.beginPath();
+    ctx.moveTo(cx0, cy0);
+    ctx.lineTo(cx0 + (hash(i * 7) - 0.5) * 44, cy0 + (hash(i * 11) - 0.5) * 26);
+    ctx.lineTo(cx0 + (hash(i * 13) - 0.5) * 70, cy0 + (hash(i * 17) - 0.5) * 40);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// Mirefen's shallow pools: dark, still, and faintly breathing.
+function drawMirePools(ctx, S, cam) {
+  for (const p of S.world.mirePools) {
+    const x = p.x - cam.x, y = p.y - cam.y;
+    if (x + p.rx < -30 || x - p.rx > VIEW_W + 30 || y + p.ry < -30 || y - p.ry > VIEW_H + 30) continue;
+    ctx.fillStyle = 'rgba(52,66,44,0.55)';
+    ctx.beginPath(); ctx.ellipse(x, y, p.rx + 6, p.ry + 4, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(26,38,30,0.88)';
+    ctx.beginPath(); ctx.ellipse(x, y, p.rx, p.ry, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(70,96,66,0.5)';
+    ctx.beginPath(); ctx.ellipse(x - p.rx * 0.2, y - p.ry * 0.18, p.rx * 0.55, p.ry * 0.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(190,230,170,0.35)'; // marsh lights, barely there
+    for (let i = 0; i < 3; i++) {
+      const bx = x + (hash(p.x + i * 7) - 0.5) * p.rx * 1.2;
+      const by = y + (hash(p.y + i * 13) - 0.5) * p.ry * 1.1;
+      ctx.beginPath(); ctx.arc(bx, by, 1.6, 0, Math.PI * 2); ctx.fill();
+    }
+  }
 }
 
 function drawScatter(ctx, S, cam) {
   ctx.lineWidth = 2;
+  const GRASS_TINT = {
+    emberwood: '30,66,30', frostmere: '158,170,148', dunes: '172,146,82', mirefen: '22,50,28',
+  };
   for (const g of S.world.grass) {
     const x = g.x - cam.x, y = g.y - cam.y;
     if (x < -20 || x > VIEW_W + 20 || y < -20 || y > VIEW_H + 20) continue;
-    ctx.strokeStyle = `rgba(30,66,30,${0.5 * g.tone})`;
+    ctx.strokeStyle = `rgba(${GRASS_TINT[g.biome] || GRASS_TINT.emberwood},${0.5 * g.tone})`;
     ctx.beginPath();
     ctx.moveTo(x - 4, y); ctx.lineTo(x - 5, y - g.h * 0.8);
     ctx.moveTo(x, y); ctx.lineTo(x + g.lean * 8, y - g.h);
@@ -165,9 +348,10 @@ function drawScatter(ctx, S, cam) {
     ctx.stroke();
   }
   for (const f of S.world.flowers) {
+    if (f.biome === 'dunes') continue; // nothing so soft survives the Ashen Dunes
     const x = f.x - cam.x, y = f.y - cam.y;
     if (x < -12 || x > VIEW_W + 12 || y < -12 || y > VIEW_H + 12) continue;
-    ctx.fillStyle = f.c;
+    ctx.fillStyle = f.biome === 'frostmere' ? '#dfe9f4' : f.c;
     for (let i = 0; i < 4; i++) {
       const a = (i / 4) * Math.PI * 2 + 0.4;
       ctx.beginPath(); ctx.arc(x + Math.cos(a) * 3 * f.s, y + Math.sin(a) * 3 * f.s, 2.2 * f.s, 0, Math.PI * 2); ctx.fill();
@@ -187,23 +371,52 @@ function drawTree(ctx, S, t, cam) {
   const x = t.x - cam.x + shake, y = t.y - cam.y;
   const sway = Math.sin(S.time * 0.9 + t.sway) * 2;
   shadow(ctx, x, y + 2, 17, 6);
-  ctx.fillStyle = '#6b4a2f';
+  ctx.fillStyle = t.biome === 'mirefen' ? '#4c3d2a' : '#6b4a2f';
   ctx.fillRect(x - 3.5, y - 16, 7, 16);
-  const g1 = `rgb(${38 * t.shade | 0},${96 * t.shade | 0},${46 * t.shade | 0})`;
-  const g2 = `rgb(${30 * t.shade | 0},${78 * t.shade | 0},${38 * t.shade | 0})`;
-  const tiers = [[40, 30], [31, 26], [21, 22]];
-  let base = y - 12;
-  ctx.fillStyle = g1;
-  for (let i = 0; i < 3; i++) {
-    const [w, h] = tiers[i];
-    const hh = h * (t.h / 56);
-    ctx.beginPath();
-    ctx.moveTo(x - w / 2 + sway * (i + 1) * 0.4, base);
-    ctx.lineTo(x + w / 2 + sway * (i + 1) * 0.4, base);
-    ctx.lineTo(x + sway * (i + 1) * 0.55, base - hh);
-    ctx.closePath(); ctx.fill();
-    ctx.fillStyle = g2;
-    base -= hh * 0.62;
+  if (t.biome === 'mirefen') { // a willow of the fen: a green fall of strands
+    ctx.fillStyle = `rgb(${44 * t.shade | 0},${84 * t.shade | 0},${40 * t.shade | 0})`;
+    ctx.beginPath(); ctx.ellipse(x, y - 34, 21, 13, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = `rgb(${54 * t.shade | 0},${102 * t.shade | 0},${48 * t.shade | 0})`;
+    ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+    for (let i = -2; i <= 2; i++) {
+      const sx = x + i * 8 + sway * 0.6;
+      ctx.beginPath();
+      ctx.moveTo(sx, y - 40);
+      ctx.quadraticCurveTo(sx + sway + i * 1.6, y - 24, sx + i * 2.4 + sway * 1.4, y - 10 - Math.abs(i) * 2);
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(127,232,200,0.5)'; // fen-lights caught in the strands
+    ctx.beginPath(); ctx.arc(x - 9, y - 22, 1.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x + 11, y - 27, 1.3, 0, Math.PI * 2); ctx.fill();
+  } else {
+    // each land dresses its pines: snow in Frostmere, thirst in the Dunes
+    let c1 = [38, 96, 46], c2 = [30, 78, 38], slim = 1;
+    if (t.biome === 'frostmere') { c1 = mix(c1, [226, 236, 244], 0.52); c2 = mix(c2, [206, 222, 236], 0.5); }
+    else if (t.biome === 'dunes') { c1 = [110, 104, 54]; c2 = [92, 88, 44]; slim = 0.78; }
+    const g1 = `rgb(${c1[0] * t.shade | 0},${c1[1] * t.shade | 0},${c1[2] * t.shade | 0})`;
+    const g2 = `rgb(${c2[0] * t.shade | 0},${c2[1] * t.shade | 0},${c2[2] * t.shade | 0})`;
+    const tiers = [[40, 30], [31, 26], [21, 22]];
+    let base = y - 12;
+    ctx.fillStyle = g1;
+    for (let i = 0; i < 3; i++) {
+      const [w, h] = tiers[i];
+      const hh = h * (t.h / 56);
+      ctx.beginPath();
+      ctx.moveTo(x - (w / 2) * slim + sway * (i + 1) * 0.4, base);
+      ctx.lineTo(x + (w / 2) * slim + sway * (i + 1) * 0.4, base);
+      ctx.lineTo(x + sway * (i + 1) * 0.55, base - hh);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = g2;
+      base -= hh * 0.62;
+    }
+    if (t.biome === 'frostmere') { // a cap of settled snow on the crown
+      ctx.fillStyle = 'rgba(240,246,250,0.9)';
+      ctx.beginPath();
+      ctx.moveTo(x - 6 + sway * 1.6, base + 8);
+      ctx.lineTo(x + 6 + sway * 1.6, base + 8);
+      ctx.lineTo(x + sway * 1.65, base + 1);
+      ctx.closePath(); ctx.fill();
+    }
   }
   if (t.hp < t.maxHp) {
     ctx.strokeStyle = 'rgba(20,14,8,0.55)'; ctx.lineWidth = 1.4;
@@ -219,16 +432,28 @@ function drawRock(ctx, S, r, cam) {
   ctx.translate(x, y);
   ctx.rotate(r.rot);
   ctx.scale(r.s, r.s);
-  ctx.fillStyle = '#8d9299';
+  const baseCol = r.biome === 'dunes' ? '#a88e66' : r.biome === 'frostmere' ? '#9aa4ae' : '#8d9299';
+  const topCol = r.biome === 'dunes' ? '#bfa87c' : r.biome === 'frostmere' ? '#c3ccd4' : '#a7adb5';
+  ctx.fillStyle = baseCol;
   ctx.beginPath();
   const pts = [[-16, 4], [-11, -9], [-2, -15], [9, -12], [16, 1], [10, 6], [-6, 7]];
   ctx.moveTo(pts[0][0], pts[0][1]);
   for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
   ctx.closePath(); ctx.fill();
-  ctx.fillStyle = '#a7adb5';
+  ctx.fillStyle = topCol;
   ctx.beginPath();
   ctx.moveTo(-11, -9); ctx.lineTo(-2, -15); ctx.lineTo(9, -12); ctx.lineTo(2, -4); ctx.lineTo(-6, -3);
   ctx.closePath(); ctx.fill();
+  if (r.biome === 'frostmere') { // a drift of snow along the top facet
+    ctx.fillStyle = 'rgba(242,247,250,0.85)';
+    ctx.beginPath();
+    ctx.moveTo(-9, -10); ctx.lineTo(-2, -14.4); ctx.lineTo(7, -12); ctx.lineTo(1, -6.4);
+    ctx.closePath(); ctx.fill();
+  } else if (r.biome === 'mirefen') { // the fen grows over everything, given time
+    ctx.fillStyle = 'rgba(84,120,58,0.75)';
+    ctx.beginPath(); ctx.ellipse(-4, -8, 6, 3.4, 0.4, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(5, -4, 4, 2.4, -0.3, 0, Math.PI * 2); ctx.fill();
+  }
   ctx.restore();
   if (r.hp < r.maxHp) {
     ctx.strokeStyle = 'rgba(30,30,34,0.6)'; ctx.lineWidth = 1.3;
@@ -239,12 +464,19 @@ function drawRock(ctx, S, r, cam) {
 function drawBush(ctx, S, b, cam) {
   const x = b.x - cam.x, y = b.y - cam.y;
   shadow(ctx, x, y + 3, 16 * b.s, 5);
-  ctx.fillStyle = '#2f6e35';
+  const dark = b.biome === 'frostmere' ? '#5d7d72' : b.biome === 'dunes' ? '#7a7440' : b.biome === 'mirefen' ? '#274d2a' : '#2f6e35';
+  const lite = b.biome === 'frostmere' ? '#719584' : b.biome === 'dunes' ? '#8f884c' : b.biome === 'mirefen' ? '#31602f' : '#3c8542';
+  ctx.fillStyle = dark;
   for (const [ox, oy, r] of [[-9, -3, 10], [9, -3, 10], [0, -9, 12], [-4, 1, 9], [5, 1, 9]]) {
     ctx.beginPath(); ctx.arc(x + ox * b.s, y + oy * b.s, r * b.s, 0, Math.PI * 2); ctx.fill();
   }
-  ctx.fillStyle = '#3c8542';
+  ctx.fillStyle = lite;
   ctx.beginPath(); ctx.arc(x - 3 * b.s, y - 8 * b.s, 8 * b.s, 0, Math.PI * 2); ctx.fill();
+  if (b.biome === 'frostmere') { // snow rests on the bush like a second crop
+    ctx.fillStyle = 'rgba(240,246,250,0.8)';
+    ctx.beginPath(); ctx.arc(x - 4 * b.s, y - 13 * b.s, 5 * b.s, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x + 6 * b.s, y - 10 * b.s, 3.6 * b.s, 0, Math.PI * 2); ctx.fill();
+  }
   if (b.berries > 0) {
     ctx.fillStyle = '#d63b47';
     const spots = [[-8, -8], [6, -13], [1, -4], [-2, -15], [10, -5]];
@@ -376,6 +608,88 @@ function drawGroundProps(ctx, S, cam) {
       ctx.stroke();
     }
   }
+  // the shrine's swept gravel, pale under the frost, and the camp's trodden sand
+  {
+    const sh = S.world.shrine;
+    const x = sh.x - cam.x, y = sh.y - cam.y;
+    if (x > -140 && x < VIEW_W + 140 && y > -120 && y < VIEW_H + 120) {
+      ctx.fillStyle = 'rgba(226,232,238,0.5)';
+      ctx.beginPath(); ctx.ellipse(x, y + 6, 74, 44, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(200,210,220,0.35)';
+      ctx.beginPath(); ctx.ellipse(x - 8, y + 2, 52, 30, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    const cp = S.world.sallyCamp;
+    const cx2 = cp.x - cam.x, cy2 = cp.y - cam.y;
+    if (cx2 > -140 && cx2 < VIEW_W + 140 && cy2 > -120 && cy2 < VIEW_H + 120) {
+      ctx.fillStyle = 'rgba(190,158,102,0.4)';
+      ctx.beginPath(); ctx.ellipse(cx2, cy2 + 8, 82, 46, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(170,140,88,0.3)';
+      ctx.beginPath(); ctx.ellipse(cx2 + 6, cy2 + 4, 56, 30, 0, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  // the fen's mushrooms, unlit by day — their glow waits for the dark pass
+  for (const mu of S.world.mushrooms) {
+    const x = mu.x - cam.x, y = mu.y - cam.y;
+    if (x < -30 || x > VIEW_W + 30 || y < -30 || y > VIEW_H + 30) continue;
+    for (let i = 0; i < mu.n; i++) {
+      const mx = x + (hash(mu.phase * 31 + i * 7) - 0.5) * 16;
+      const my = y + (hash(mu.phase * 47 + i * 11) - 0.5) * 9;
+      const ms = mu.s * (0.75 + hash(i * 3 + mu.phase) * 0.5);
+      ctx.strokeStyle = '#cfd4c2'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(mx, my); ctx.lineTo(mx, my - 4 * ms); ctx.stroke();
+      ctx.fillStyle = '#4e7a68';
+      ctx.beginPath(); ctx.arc(mx, my - 4 * ms, 3.4 * ms, Math.PI, Math.PI * 2); ctx.fill();
+    }
+  }
+}
+
+// A dune pine that gave up: grey limbs against the sand, still pointing.
+function drawDeadTree(ctx, S, d, cam) {
+  const x = d.x - cam.x, y = d.y - cam.y;
+  shadow(ctx, x, y + 2, 13, 4);
+  ctx.strokeStyle = '#8a7a68'; ctx.lineCap = 'round';
+  ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.moveTo(x, y + 2); ctx.lineTo(x + d.lean * 22, y - d.h); ctx.stroke();
+  ctx.lineWidth = 3;
+  const tx = x + d.lean * 22, ty = y - d.h;
+  ctx.beginPath(); ctx.moveTo(tx, ty + 6); ctx.lineTo(tx - 13, ty - 7); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(tx, ty + 10); ctx.lineTo(tx + 12, ty - 3); ctx.stroke();
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(tx - 13, ty - 7); ctx.lineTo(tx - 19, ty - 13); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(tx + 12, ty - 3); ctx.lineTo(tx + 19, ty - 8); ctx.stroke();
+}
+
+// Ember succulents: fat teal leaves hoarding water, tipped with caught fire.
+function drawSucculent(ctx, S, su, cam) {
+  const x = su.x - cam.x, y = su.y - cam.y;
+  shadow(ctx, x, y + 2, 10 * su.s, 3.4);
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2 + su.phase;
+    const lx = x + Math.cos(a) * 6.4 * su.s, ly = y + Math.sin(a) * 3.6 * su.s;
+    ctx.fillStyle = i % 2 ? '#3f7d6b' : '#4c8a76';
+    ctx.beginPath(); ctx.ellipse(lx, ly - 2, 5.4 * su.s, 3 * su.s, a, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#e88a3d';
+    ctx.beginPath(); ctx.arc(lx + Math.cos(a) * 4 * su.s, ly - 3.4 * su.s, 1.3 * su.s, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = '#5d9c86';
+  ctx.beginPath(); ctx.arc(x, y - 3, 3.6 * su.s, 0, Math.PI * 2); ctx.fill();
+}
+
+// What the dunes keep of the last large thing that crossed them.
+function drawBones(ctx, S, bo, cam) {
+  const x = bo.x - cam.x, y = bo.y - cam.y;
+  ctx.save();
+  ctx.translate(x, y); ctx.rotate(bo.rot); ctx.scale(bo.s, bo.s);
+  ctx.strokeStyle = '#ddd5c2'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+  for (let i = 0; i < 4; i++) { // ribs, curving out of the sand
+    ctx.beginPath(); ctx.arc(-8 + i * 5.4, 2, 6.4 - Math.abs(i - 1.5), Math.PI * 1.08, Math.PI * 1.92); ctx.stroke();
+  }
+  ctx.beginPath(); ctx.moveTo(-13, 3); ctx.lineTo(12, 3); ctx.stroke(); // the spine
+  ctx.fillStyle = '#e6dfcd'; // the skull, half-buried and patient
+  ctx.beginPath(); ctx.ellipse(17, 1, 5.6, 4.4, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(90,80,60,0.8)';
+  ctx.beginPath(); ctx.arc(18.6, 0.4, 1.5, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
 }
 
 // Moss's hut: stout walls, a thatch roof, and a window that glows at night
@@ -621,6 +935,462 @@ function drawBram(ctx, S, cam) {
   ctx.fillRect(lx - 1.9, ly - 1.8, 3.8, 5);
 }
 
+// ---------------- Yuki's frost shrine ----------------
+// A miniature gate of two posts and a lintel, vermillion under the snow:
+// the Hollow's smallest temple, and its most stubborn.
+function drawShrineGate(ctx, S, cam) {
+  const g = S.world.shrine.gate;
+  const x = g.x - cam.x, y = g.y - cam.y;
+  shadow(ctx, x - 17, y + 26, 7, 2.6);
+  shadow(ctx, x + 17, y + 26, 7, 2.6);
+  ctx.fillStyle = '#a33327'; // the posts
+  ctx.fillRect(x - 20, y - 8, 6, 34);
+  ctx.fillRect(x + 14, y - 8, 6, 34);
+  ctx.fillStyle = '#8c2a20';
+  ctx.fillRect(x - 20, y + 18, 6, 4);
+  ctx.fillRect(x + 14, y + 18, 6, 4);
+  // the lower lintel, then the great top one, bowed like a held breath
+  ctx.fillStyle = '#b03a2c';
+  ctx.fillRect(x - 24, y - 10, 48, 4.6);
+  ctx.beginPath();
+  ctx.moveTo(x - 30, y - 17); ctx.quadraticCurveTo(x, y - 23.5, x + 30, y - 17);
+  ctx.lineTo(x + 30, y - 12.6); ctx.quadraticCurveTo(x, y - 18.6, x - 30, y - 12.6);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#7c241b'; // the centre plaque
+  ctx.fillRect(x - 2.6, y - 16.4, 5.2, 7.4);
+  // Frostmere signs its name on every roof: snow along both lintels
+  ctx.fillStyle = 'rgba(242,247,250,0.92)';
+  ctx.beginPath();
+  ctx.moveTo(x - 29, y - 17.2); ctx.quadraticCurveTo(x, y - 23.6, x + 29, y - 17.2);
+  ctx.lineTo(x + 29, y - 15.2); ctx.quadraticCurveTo(x, y - 21.2, x - 29, y - 15.2);
+  ctx.closePath(); ctx.fill();
+  ctx.fillRect(x - 23, y - 11.4, 46, 1.8);
+}
+
+// The shrine's stone lantern: grey stone, one warm window, lit at all hours
+// — it is why Yuki can keep the shrine through the night.
+function drawStoneLantern(ctx, S, cam) {
+  const l = S.world.shrine.lantern;
+  const x = l.x - cam.x, y = l.y - cam.y;
+  shadow(ctx, x, y + 5, 9, 3);
+  ctx.fillStyle = '#7d838a';
+  ctx.fillRect(x - 6, y + 2, 12, 3.4); // base
+  ctx.fillRect(x - 2.2, y - 8, 4.4, 10); // pillar
+  ctx.fillRect(x - 5.4, y - 11, 10.8, 3); // shelf
+  ctx.fillStyle = '#8d9299'; // the firebox
+  ctx.fillRect(x - 5, y - 19, 10, 8);
+  const fl = 0.8 + Math.sin(S.time * 7 + l.x) * 0.2;
+  ctx.fillStyle = `rgba(255,214,130,${(0.75 + fl * 0.25).toFixed(3)})`;
+  ctx.fillRect(x - 2.8, y - 16.8, 5.6, 4.6);
+  ctx.fillStyle = '#787e85'; // the cap and its jewel
+  ctx.beginPath();
+  ctx.moveTo(x - 7.4, y - 19); ctx.lineTo(x, y - 25); ctx.lineTo(x + 7.4, y - 19);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(242,247,250,0.9)';
+  ctx.beginPath(); ctx.arc(x, y - 25.6, 1.9, 0, Math.PI * 2); ctx.fill();
+}
+
+// The offering box: slatted wood on short legs, older than the shrine's roof.
+function drawOfferingBox(ctx, S, cam) {
+  const b = S.world.shrine.box;
+  const x = b.x - cam.x, y = b.y - cam.y;
+  shadow(ctx, x, y + 6, 13, 3.6);
+  ctx.fillStyle = '#5d4630';
+  ctx.fillRect(x - 8, y + 1, 3.4, 5);
+  ctx.fillRect(x + 4.6, y + 1, 3.4, 5);
+  ctx.fillStyle = '#8a6a48';
+  ctx.fillRect(x - 11, y - 9, 22, 11);
+  ctx.fillStyle = '#75572f';
+  ctx.fillRect(x - 11, y - 11.4, 22, 2.8); // the rim
+  ctx.strokeStyle = 'rgba(52,38,22,0.7)'; ctx.lineWidth = 1.3;
+  for (let i = -1; i <= 1; i++) {
+    ctx.beginPath(); ctx.moveTo(x + i * 6.4, y - 8); ctx.lineTo(x + i * 6.4, y + 1); ctx.stroke();
+  }
+  ctx.fillStyle = '#e8f0ff'; // a moonpetal rests in offering, whatever the hour
+  ctx.beginPath(); ctx.ellipse(x + 4, y - 12.6, 3.2, 2, 0.4, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#ffe9a8';
+  ctx.beginPath(); ctx.arc(x + 4, y - 12.8, 1.1, 0, Math.PI * 2); ctx.fill();
+}
+
+// Yuki, the Frost Shrine Maiden: white and crimson, long dark hair under a
+// crimson ribbon, and a small bell that the frost itself seems to answer.
+function drawYuki(ctx, S, cam) {
+  const yp = yukiXY(S);
+  const x = yp.x - cam.x, y = yp.y - cam.y;
+  const bob = Math.sin(S.time * 1.6 + 1) * 0.6;
+  shadow(ctx, x, y + 11, 12, 4.2);
+  // long hair, behind everything: a dark fall to her waist and below
+  ctx.fillStyle = '#23202b';
+  ctx.beginPath();
+  ctx.moveTo(x - 6.4, y - 22 - bob); ctx.quadraticCurveTo(x - 8.4, y - 4, x - 6.8, y + 8);
+  ctx.lineTo(x + 6.8, y + 8); ctx.quadraticCurveTo(x + 8.4, y - 4, x + 6.4, y - 22 - bob);
+  ctx.closePath(); ctx.fill();
+  // the crimson hakama: a wide skirt of folded pleats
+  ctx.fillStyle = '#a52a30';
+  ctx.beginPath();
+  ctx.moveTo(x - 5.4, y - 6 - bob); ctx.lineTo(x + 5.4, y - 6 - bob);
+  ctx.lineTo(x + 10.4, y + 11); ctx.lineTo(x - 10.4, y + 11);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(90,16,20,0.55)'; ctx.lineWidth = 1.3;
+  for (const ox of [-5, 0, 5]) {
+    ctx.beginPath(); ctx.moveTo(x + ox * 0.6, y - 5 - bob); ctx.lineTo(x + ox, y + 10); ctx.stroke();
+  }
+  // the white top, sleeves falling past her hands
+  ctx.fillStyle = '#f2f0ea';
+  ctx.beginPath();
+  ctx.moveTo(x - 5.4, y - 16 - bob); ctx.lineTo(x + 5.4, y - 16 - bob);
+  ctx.lineTo(x + 5, y - 5 - bob); ctx.lineTo(x - 5, y - 5 - bob);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#efece4';
+  ctx.beginPath(); ctx.moveTo(x - 5, y - 15 - bob); ctx.lineTo(x - 9.6, y - 4 - bob); ctx.lineTo(x - 5.4, y - 3 - bob); ctx.lineTo(x - 3.4, y - 13 - bob); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(x + 5, y - 15 - bob); ctx.lineTo(x + 9.6, y - 4 - bob); ctx.lineTo(x + 5.4, y - 3 - bob); ctx.lineTo(x + 3.4, y - 13 - bob); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#c8402f'; ctx.lineWidth = 1.6; // the crossed collar cords
+  ctx.beginPath(); ctx.moveTo(x - 3.4, y - 15.6 - bob); ctx.lineTo(x, y - 11 - bob); ctx.lineTo(x + 3.4, y - 15.6 - bob); ctx.stroke();
+  // face, and the hair's front fall
+  ctx.fillStyle = '#f4ddc4';
+  ctx.beginPath(); ctx.arc(x, y - 19.4 - bob, 5.6, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#23202b';
+  ctx.beginPath(); ctx.arc(x, y - 21 - bob, 6, Math.PI * 1.02, Math.PI * 1.98); ctx.fill();
+  ctx.fillRect(x - 6, y - 21 - bob, 2.2, 7);
+  ctx.fillRect(x + 3.8, y - 21 - bob, 2.2, 7);
+  // the crimson ribbon, tied at the side and very sure of itself
+  ctx.fillStyle = '#c22f38';
+  ctx.beginPath();
+  ctx.moveTo(x + 5.4, y - 24.4 - bob); ctx.lineTo(x + 10.6, y - 27 - bob); ctx.lineTo(x + 9.4, y - 21.6 - bob);
+  ctx.closePath(); ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(x + 5.4, y - 24.4 - bob); ctx.lineTo(x + 10.2, y - 22.2 - bob); ctx.lineTo(x + 6.2, y - 19.8 - bob);
+  ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.arc(x + 5.2, y - 24.2 - bob, 1.7, 0, Math.PI * 2); ctx.fill();
+  // calm eyes, and a mouth that has decided to be at peace
+  ctx.fillStyle = '#2c2833';
+  ctx.fillRect(x - 3.1, y - 19.6 - bob, 1.9, 1.2);
+  ctx.fillRect(x + 1.3, y - 19.6 - bob, 1.9, 1.2);
+  // the little bell, held low in her right hand: a wand of gold rings
+  const bx = x + 11.4, by = y - 2 - bob + Math.sin(S.time * 2.2) * 0.5;
+  ctx.strokeStyle = '#8a6a48'; ctx.lineWidth = 1.8; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(x + 7.4, y - 6 - bob); ctx.lineTo(bx, by - 3); ctx.stroke();
+  ctx.strokeStyle = '#c9a227'; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.moveTo(bx, by - 6); ctx.lineTo(bx, by + 2); ctx.stroke();
+  ctx.fillStyle = '#e3b93c';
+  for (const [ox, oy, r] of [[0, -6.4, 1.9], [-2.6, -3.4, 1.6], [2.6, -3.4, 1.6], [0, -0.8, 1.7]]) {
+    ctx.beginPath(); ctx.arc(bx + ox, by + oy, r, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = '#fff3c4';
+  ctx.beginPath(); ctx.arc(bx - 0.6, by - 7, 0.7, 0, Math.PI * 2); ctx.fill();
+}
+
+// ---------------- Sally's scavenger camp ----------------
+// A patched tent: two slopes of salvaged canvas, mended in public.
+function drawTent(ctx, S, cam) {
+  const t = S.world.sallyCamp.tent;
+  const x = t.x - cam.x, y = t.y - cam.y;
+  shadow(ctx, x, y + 20, 34, 7);
+  ctx.fillStyle = '#b3925e'; // the back slope
+  ctx.beginPath();
+  ctx.moveTo(x + 6, y - 22); ctx.lineTo(x + 34, y + 18); ctx.lineTo(x + 2, y + 18);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#c9a86a'; // the front slope
+  ctx.beginPath();
+  ctx.moveTo(x - 2, y - 24); ctx.lineTo(x - 32, y + 18); ctx.lineTo(x + 8, y + 18);
+  ctx.closePath(); ctx.fill();
+  // the patches: whatever Sally had, stitched on with whatever Sally had
+  const patches = [[-16, 2, '#a87f4e'], [-4, -12, '#8f9a68'], [14, 6, '#b45f26']];
+  for (const [ox, oy, col] of patches) {
+    ctx.fillStyle = col;
+    ctx.fillRect(x + ox - 5, y + oy - 4, 10, 8);
+    ctx.strokeStyle = 'rgba(70,54,30,0.6)'; ctx.lineWidth = 1;
+    ctx.setLineDash([2.4, 2]);
+    ctx.strokeRect(x + ox - 5, y + oy - 4, 10, 8);
+    ctx.setLineDash([]);
+  }
+  const shut = isNightTod(S.tod); // at night the tent is shut, and so is Sally
+  ctx.fillStyle = shut ? '#6e5836' : '#2e2416'; // the door
+  ctx.beginPath();
+  ctx.moveTo(x - 2, y - 20); ctx.lineTo(x - 11, y + 18); ctx.lineTo(x + 7, y + 18);
+  ctx.closePath(); ctx.fill();
+  if (shut) {
+    ctx.strokeStyle = '#4c3a20'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(x - 8, y + 2); ctx.lineTo(x + 3, y + 12); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x + 3, y + 2); ctx.lineTo(x - 8, y + 12); ctx.stroke();
+  }
+  ctx.strokeStyle = '#7a6238'; ctx.lineWidth = 2; ctx.lineCap = 'round'; // guy ropes and pegs
+  ctx.beginPath(); ctx.moveTo(x - 28, y + 12); ctx.lineTo(x - 38, y + 20); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x + 30, y + 12); ctx.lineTo(x + 40, y + 20); ctx.stroke();
+  ctx.fillStyle = '#5d4a2c';
+  ctx.fillRect(x - 39.4, y + 18, 2.8, 5);
+  ctx.fillRect(x + 38.6, y + 18, 2.8, 5);
+}
+
+function drawCrate(ctx, S, cr, cam) {
+  const x = cr.x - cam.x, y = cr.y - cam.y;
+  const w = 17 * cr.s, h = 14 * cr.s;
+  shadow(ctx, x, y + h / 2 + 2, w / 2 + 2, 3);
+  ctx.fillStyle = '#9a7748';
+  ctx.fillRect(x - w / 2, y - h / 2, w, h);
+  ctx.fillStyle = '#ab8754';
+  ctx.fillRect(x - w / 2, y - h / 2, w, 3.4 * cr.s);
+  ctx.strokeStyle = 'rgba(74,56,30,0.8)'; ctx.lineWidth = 1.6;
+  ctx.strokeRect(x - w / 2, y - h / 2, w, h);
+  ctx.beginPath();
+  ctx.moveTo(x - w / 2, y - h / 2); ctx.lineTo(x + w / 2, y + h / 2);
+  ctx.moveTo(x + w / 2, y - h / 2); ctx.lineTo(x - w / 2, y + h / 2);
+  ctx.stroke();
+}
+
+// Sally's lantern on its pole: iron, glass, and an opinion about the dark.
+function drawCampLantern(ctx, S, cam) {
+  const l = S.world.sallyCamp.lantern;
+  const x = l.x - cam.x, y = l.y - cam.y; // l is the flame's own point
+  shadow(ctx, x - 4, y + 24, 8, 2.8);
+  ctx.strokeStyle = '#4c4438'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(x - 5, y + 24); ctx.lineTo(x - 5, y - 8); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x - 5, y - 8); ctx.quadraticCurveTo(x - 4, y - 13, x, y - 12.4); ctx.stroke();
+  ctx.strokeStyle = '#33302a'; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(x, y - 12.4); ctx.lineTo(x, y - 8.6); ctx.stroke();
+  ctx.fillStyle = '#3a3f45';
+  ctx.fillRect(x - 4.2, y - 8.6, 8.4, 11);
+  const fl = 0.8 + Math.sin(S.time * 9 + l.x * 2) * 0.2;
+  ctx.fillStyle = `rgba(255,206,110,${(0.8 + fl * 0.2).toFixed(3)})`;
+  ctx.fillRect(x - 2.5, y - 6, 5, 6.4);
+  ctx.fillStyle = '#fff3c4';
+  ctx.fillRect(x - 1.1, y - 4.4, 2.2, 3.4);
+}
+
+// The wagon wheel: half-buried, still round, in no hurry whatsoever.
+function drawWheel(ctx, S, cam) {
+  const w = S.world.sallyCamp.wheel;
+  const x = w.x - cam.x, y = w.y - cam.y;
+  ctx.save();
+  ctx.translate(x, y); ctx.rotate(w.rot);
+  ctx.strokeStyle = '#6e5133'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(0, 0, 13, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = '#83643f'; ctx.lineWidth = 2;
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * 12, Math.sin(a) * 12); ctx.stroke();
+  }
+  ctx.fillStyle = '#5d4028';
+  ctx.beginPath(); ctx.arc(0, 0, 3.4, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  ctx.fillStyle = 'rgba(196,164,104,0.85)'; // the sand that is winning
+  ctx.beginPath(); ctx.ellipse(x, y + 8, 17, 6.4, 0, 0, Math.PI * 2); ctx.fill();
+}
+
+// Sally, the Dune Scavenger: sun scarf, goggles, satchel, and a grin that
+// has closed a thousand sales.
+function drawSally(ctx, S, cam) {
+  const sp = sallyXY(S);
+  const x = sp.x - cam.x, y = sp.y - cam.y;
+  const bob = Math.sin(S.time * 2.1 + 2) * 0.7;
+  shadow(ctx, x, y + 11, 12, 4.2);
+  ctx.fillStyle = '#5d4a30'; // trousers and boots
+  ctx.fillRect(x - 5.6, y + 2, 4.8, 9);
+  ctx.fillRect(x + 1, y + 2, 4.8, 9);
+  ctx.fillStyle = '#3a2c1c';
+  ctx.fillRect(x - 6.4, y + 9.4, 6, 2.6);
+  ctx.fillRect(x + 0.6, y + 9.4, 6, 2.6);
+  // shirt and vest
+  ctx.fillStyle = '#e3d3ae';
+  ctx.beginPath();
+  ctx.moveTo(x - 8, y - 12 - bob); ctx.lineTo(x + 8, y - 12 - bob);
+  ctx.lineTo(x + 6.6, y + 4); ctx.lineTo(x - 6.6, y + 4);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#4c6e5a';
+  ctx.beginPath();
+  ctx.moveTo(x - 8, y - 12 - bob); ctx.lineTo(x - 2.4, y - 12 - bob); ctx.lineTo(x - 3, y + 4); ctx.lineTo(x - 6.6, y + 4);
+  ctx.closePath(); ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(x + 8, y - 12 - bob); ctx.lineTo(x + 2.4, y - 12 - bob); ctx.lineTo(x + 3, y + 4); ctx.lineTo(x + 6.6, y + 4);
+  ctx.closePath(); ctx.fill();
+  // arms: one akimbo, one mid-pitch
+  ctx.strokeStyle = '#d9c096'; ctx.lineWidth = 3.4; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(x - 7.4, y - 10 - bob); ctx.lineTo(x - 12.4, y - 3 - bob); ctx.lineTo(x - 8.4, y + 3); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x + 7.4, y - 10 - bob); ctx.lineTo(x + 13, y - 6 - bob); ctx.stroke();
+  // the satchel, slung across, heavy with other people's history
+  ctx.strokeStyle = '#6e5133'; ctx.lineWidth = 2.2;
+  ctx.beginPath(); ctx.moveTo(x - 6, y - 11 - bob); ctx.lineTo(x + 7, y + 1); ctx.stroke();
+  ctx.fillStyle = '#8a613c';
+  ctx.fillRect(x + 4.6, y - 0.6, 10.4, 8.6);
+  ctx.fillStyle = '#75522f';
+  ctx.fillRect(x + 4.6, y - 0.6, 10.4, 3);
+  ctx.fillStyle = '#d8b25c';
+  ctx.beginPath(); ctx.arc(x + 9.8, y + 0.8, 1.2, 0, Math.PI * 2); ctx.fill();
+  // face, grin first
+  ctx.fillStyle = '#d9a066';
+  ctx.beginPath(); ctx.arc(x, y - 17.4 - bob, 5.8, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#2c2118';
+  ctx.beginPath(); ctx.arc(x - 2.2, y - 18.2 - bob, 1, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(x + 2.2, y - 18.2 - bob, 1, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#2c2118'; ctx.lineWidth = 1.3;
+  ctx.beginPath(); ctx.arc(x, y - 16.4 - bob, 3, 0.3, Math.PI - 0.5); ctx.stroke();
+  ctx.fillStyle = '#ffffff'; // one tooth, proudly
+  ctx.fillRect(x - 0.6, y - 14.7 - bob, 1.5, 1.6);
+  // the sun scarf: orange, wrapped, with a tail that argues with the wind
+  ctx.fillStyle = '#e07b2a';
+  ctx.beginPath(); ctx.arc(x, y - 20.4 - bob, 6.4, Math.PI * 0.95, Math.PI * 2.05); ctx.fill();
+  ctx.fillRect(x - 6.4, y - 21.4 - bob, 12.8, 2.6);
+  const tail = Math.sin(S.time * 3.1) * 1.6;
+  ctx.beginPath();
+  ctx.moveTo(x - 5.6, y - 20 - bob); ctx.quadraticCurveTo(x - 11, y - 16 - bob, x - 9.6 + tail, y - 10 - bob);
+  ctx.lineTo(x - 5.8, y - 11.4 - bob); ctx.quadraticCurveTo(x - 6.8, y - 15 - bob, x - 4.2, y - 19 - bob);
+  ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.arc(x + 5.2, y - 21.6 - bob, 1.9, 0, Math.PI * 2); ctx.fill(); // the knot
+  // goggles, pushed up on her forehead and ready for business
+  ctx.strokeStyle = '#4c3a20'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(x - 6.2, y - 23.4 - bob); ctx.lineTo(x + 6.2, y - 23.4 - bob); ctx.stroke();
+  for (const gx of [-3.1, 3.1]) {
+    ctx.fillStyle = '#5d4a2c';
+    ctx.beginPath(); ctx.arc(x + gx, y - 23.4 - bob, 2.9, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#9fc6d8';
+    ctx.beginPath(); ctx.arc(x + gx, y - 23.4 - bob, 1.9, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.beginPath(); ctx.arc(x + gx - 0.6, y - 24 - bob, 0.7, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+
+// Four quiet neighbours, one to a land. All flee; none can be touched.
+function drawCritter(ctx, S, c, cam) {
+  const x = c.x - cam.x, y = c.y - cam.y;
+  const dir = c.dir >= 0 ? 1 : -1;
+  const hop = c.moving ? Math.abs(Math.sin(c.walk * 2.6)) : 0;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(dir, 1);
+  if (c.kind === 'deer') {
+    const bob = hop * 2.2;
+    shadow(ctx, 0, 9, 17, 4.4);
+    ctx.strokeStyle = '#8a6a44'; ctx.lineWidth = 2.6; ctx.lineCap = 'round';
+    const lp = c.moving ? Math.sin(c.walk * 2.6) * 4 : 0;
+    for (const [ox, ph] of [[-9, 0], [-5, 2.4], [7, 2.4], [11, 0]]) {
+      const lift = Math.max(0, Math.sin(c.walk * 2.6 + ph)) * (c.moving ? 3 : 0);
+      ctx.beginPath(); ctx.moveTo(ox, 0 - bob * 0.3); ctx.lineTo(ox + (ph === 0 ? lp * 0.3 : -lp * 0.3), 9 - lift); ctx.stroke();
+    }
+    ctx.fillStyle = '#b08954'; // body
+    ctx.beginPath(); ctx.ellipse(0, -5 - bob * 0.3, 15, 8, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#c39a63';
+    ctx.beginPath(); ctx.ellipse(1, -7.4 - bob * 0.3, 11, 5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#e8dcc4'; // tail flash
+    ctx.beginPath(); ctx.arc(-14, -7 - bob * 0.3, 2.8, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#a37f4e'; ctx.lineWidth = 3.4; // neck
+    ctx.beginPath(); ctx.moveTo(11, -8 - bob * 0.3); ctx.lineTo(16, -16 - bob * 0.3); ctx.stroke();
+    ctx.fillStyle = '#b08954'; // head
+    ctx.beginPath(); ctx.ellipse(18, -17 - bob * 0.3, 5.4, 3.8, 0.25, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#6e5133'; ctx.lineWidth = 1.7; // antlers
+    ctx.beginPath(); ctx.moveTo(15, -20 - bob * 0.3); ctx.lineTo(12, -27 - bob * 0.3); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(13.4, -24 - bob * 0.3); ctx.lineTo(9.6, -26 - bob * 0.3); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(19, -20.4 - bob * 0.3); ctx.lineTo(18, -28 - bob * 0.3); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(18.6, -24.6 - bob * 0.3); ctx.lineTo(22, -26.4 - bob * 0.3); ctx.stroke();
+    ctx.fillStyle = '#22242a';
+    ctx.beginPath(); ctx.arc(20, -17.6 - bob * 0.3, 1.2, 0, Math.PI * 2); ctx.fill();
+  } else if (c.kind === 'hare') {
+    const bob = hop * 4.4; // a hare travels by punctuation
+    shadow(ctx, 0, 7 - bob * 0.2, 10, 3.2);
+    ctx.fillStyle = '#eef1f4';
+    ctx.beginPath(); ctx.ellipse(0, -3 - bob, 9.4, 6.4, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(7.4, -7.4 - bob, 4.4, 0, Math.PI * 2); ctx.fill(); // head
+    ctx.fillStyle = '#f7fafc'; // the long ears, laid back
+    ctx.beginPath(); ctx.ellipse(3.4, -13.4 - bob, 5.6, 1.9, -0.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(5.4, -12 - bob, 5.2, 1.8, -0.28, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#e8a0b4';
+    ctx.beginPath(); ctx.ellipse(3.8, -13.2 - bob, 3.2, 0.9, -0.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffffff'; // tail
+    ctx.beginPath(); ctx.arc(-8.8, -4.6 - bob, 2.6, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#2c3036';
+    ctx.beginPath(); ctx.arc(8.8, -7.8 - bob, 1.1, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#e8a0b4';
+    ctx.beginPath(); ctx.arc(11.2, -6.2 - bob, 1, 0, Math.PI * 2); ctx.fill();
+  } else if (c.kind === 'fox') {
+    const bob = hop * 1.8;
+    shadow(ctx, 0, 8, 15, 3.8);
+    ctx.strokeStyle = '#b45f26'; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+    const lp = c.moving ? Math.sin(c.walk * 3) * 3.6 : 0;
+    for (const [ox, ph] of [[-8, 0], [8, 0], [-4, 2.6], [5, 2.6]]) {
+      const lift = Math.max(0, Math.sin(c.walk * 3 + ph)) * (c.moving ? 2.6 : 0);
+      ctx.beginPath(); ctx.moveTo(ox, -1 - bob * 0.3); ctx.lineTo(ox + (ph === 0 ? lp * 0.3 : -lp * 0.3), 8 - lift); ctx.stroke();
+    }
+    ctx.fillStyle = '#cf7227'; // the great tail, white at the end of it
+    ctx.beginPath(); ctx.ellipse(-15, -6 - bob * 0.3, 8.4, 4.4, 0.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#f2ede2';
+    ctx.beginPath(); ctx.ellipse(-20.4, -3.4 - bob * 0.3, 3.8, 2.8, 0.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#d97c2e'; // body
+    ctx.beginPath(); ctx.ellipse(0, -6 - bob * 0.3, 13.4, 6.8, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#e8e2d2'; // chest
+    ctx.beginPath(); ctx.ellipse(8, -3.6 - bob * 0.3, 5.4, 3.8, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#d97c2e'; // head, all nose and ears
+    ctx.beginPath();
+    ctx.moveTo(9, -12 - bob * 0.3); ctx.lineTo(20, -8 - bob * 0.3); ctx.lineTo(10, -4.6 - bob * 0.3);
+    ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(8.6, -11 - bob * 0.3); ctx.lineTo(7.6, -17 - bob * 0.3); ctx.lineTo(11.6, -13 - bob * 0.3);
+    ctx.moveTo(12.6, -12.4 - bob * 0.3); ctx.lineTo(13.4, -18 - bob * 0.3); ctx.lineTo(16, -13.4 - bob * 0.3);
+    ctx.fill();
+    ctx.fillStyle = '#22242a';
+    ctx.beginPath(); ctx.arc(19.4, -8.2 - bob * 0.3, 1.3, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(13.4, -9.8 - bob * 0.3, 1.1, 0, Math.PI * 2); ctx.fill();
+  } else { // tortoise: the fen's slow green hill
+    shadow(ctx, 0, 6, 15, 4);
+    ctx.fillStyle = '#77875a'; // feet, when they bother
+    const lp = c.moving ? Math.sin(c.walk * 2) * 1.6 : 0;
+    ctx.fillRect(-10 + lp, 2, 5, 4); ctx.fillRect(6 - lp, 2, 5, 4);
+    ctx.fillStyle = '#5a6e46'; // the mossback shell
+    ctx.beginPath(); ctx.arc(0, 3, 14, Math.PI, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#6b8052';
+    ctx.beginPath(); ctx.arc(0, 3, 10.4, Math.PI, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#7fae5c'; // living moss on the old roof
+    ctx.beginPath(); ctx.ellipse(-5, -5.4, 4.4, 2.2, 0.3, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(4.4, -7.6, 3.4, 1.8, -0.2, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(40,50,32,0.5)'; ctx.lineWidth = 1.2; // shell seams
+    ctx.beginPath(); ctx.moveTo(-9, -2); ctx.lineTo(9, -2); ctx.stroke();
+    ctx.fillStyle = '#8a9a6c'; // head, out for a look
+    ctx.beginPath(); ctx.ellipse(15.4, 0, 4.2, 3.2, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#22242a';
+    ctx.beginPath(); ctx.arc(17, -0.8, 1, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+
+// Pip: a thumb-sized winged light with opinions, drawn over the dark she
+// helps to hold back.
+function drawPip(ctx, S, cam) {
+  const pip = S.pip;
+  const x = pip.x - cam.x, y = pip.y - cam.y;
+  const glow = ctx.createRadialGradient(x, y, 1, x, y, 17);
+  glow.addColorStop(0, 'rgba(216,247,154,0.5)');
+  glow.addColorStop(1, 'rgba(216,247,154,0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath(); ctx.arc(x, y, 17, 0, Math.PI * 2); ctx.fill();
+  const flap = Math.sin(S.time * 26) * 0.55;
+  ctx.fillStyle = 'rgba(240,250,255,0.75)';
+  for (const sgn of [-1, 1]) { // wings, beating too fast to see properly
+    ctx.save();
+    ctx.translate(x + sgn * 3.4, y - 3);
+    ctx.rotate(sgn * (-0.5 - flap * 0.5));
+    ctx.beginPath(); ctx.ellipse(sgn * 4.4, 0, 5.2, 2.1, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+  ctx.fillStyle = '#f4ffd8'; // her round self
+  ctx.beginPath(); ctx.arc(x, y, 4.6, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#ffe98a';
+  ctx.beginPath(); ctx.arc(x, y - 0.8, 2.8, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#3a4426'; // eyes and a small determined smile
+  ctx.beginPath(); ctx.arc(x - 1.5, y - 0.4, 0.75, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(x + 1.5, y - 0.4, 0.75, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#3a4426'; ctx.lineWidth = 0.8;
+  ctx.beginPath(); ctx.arc(x, y + 0.7, 1.7, 0.25, Math.PI - 0.25); ctx.stroke();
+  if (pip.sparkle > 0) { // celebration: a small crown of stars
+    ctx.fillStyle = '#ffe98a';
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2 + S.time * 3.4;
+      const sx = x + Math.cos(a) * 11, sy = y + Math.sin(a) * 9;
+      ctx.globalAlpha = Math.min(1, pip.sparkle);
+      ctx.beginPath(); ctx.arc(sx, sy, 1.5, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+}
+
 function drawStructure(ctx, S, st, cam) {
   const x = st.x - cam.x, y = st.y - cam.y;
   if (st.kind === 'torch') {
@@ -777,6 +1547,14 @@ function drawShade(ctx, S, sh, cam) {
   ctx.shadowColor = stalker ? '#4fd2ff' : '#ff9a2e'; ctx.shadowBlur = 7;
   ctx.beginPath(); ctx.arc(x + dir * 21.5, y - 12, 1.7, 0, Math.PI * 2); ctx.fill();
   ctx.beginPath(); ctx.arc(x + dir * 16.5, y - 12, 1.4, 0, Math.PI * 2); ctx.fill();
+  ctx.shadowBlur = 0;
+  if (sh.flash > 0) { // a bolt's kiss: the dark thing lit from inside, briefly
+    ctx.globalAlpha = Math.min(1, sh.flash * 4.5);
+    ctx.fillStyle = '#fff3c4';
+    ctx.beginPath(); ctx.ellipse(x, y - 5, 21, 10.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x + dir * 19, y - 11, 8, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = Math.max(0, Math.min(1, sh.fade));
+  }
   ctx.restore();
 }
 
@@ -789,11 +1567,12 @@ function drawParticles(ctx, S, cam) {
   }
   // ambient embers ride the same pass: they live beside the lights, so the
   // darkness holes keep them visible; fireflies wait until after the dark.
+  // Ash from an emberfall sky rides along too, paler and falling the wrong way.
   if (S.ambient) {
     for (const a of S.ambient) {
-      if (a.kind !== 'ember') continue;
+      if (a.kind !== 'ember' && a.kind !== 'ash') continue;
       ctx.globalAlpha = Math.max(0, Math.min(1, a.life / a.maxLife)) * 0.9;
-      ctx.fillStyle = '#ffb35c';
+      ctx.fillStyle = a.kind === 'ash' ? '#d8c6a8' : '#ffb35c';
       ctx.beginPath(); ctx.arc(a.x - cam.x, a.y - cam.y, a.size, 0, Math.PI * 2); ctx.fill();
     }
   }
@@ -843,6 +1622,109 @@ function drawMoonpetals(ctx, S, cam) {
     ctx.fillStyle = '#ffe9a8';
     ctx.beginPath(); ctx.arc(x, y - 4, 1.9, 0, Math.PI * 2); ctx.fill();
   }
+}
+
+// The fen's mushrooms answer the dark with a glow of their own.
+function drawMushroomGlow(ctx, S, cam) {
+  if (S.darkness <= 0.25) return;
+  for (const mu of S.world.mushrooms) {
+    const x = mu.x - cam.x, y = mu.y - cam.y;
+    if (x < -30 || x > VIEW_W + 30 || y < -30 || y > VIEW_H + 30) continue;
+    const pulse = 0.65 + Math.sin(S.time * 1.8 + mu.phase) * 0.35;
+    ctx.fillStyle = `rgba(127,232,200,${(0.16 * pulse * S.darkness).toFixed(3)})`;
+    ctx.beginPath(); ctx.arc(x, y - 4, 13 * mu.s, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = `rgba(190,255,230,${(0.75 * pulse * S.darkness).toFixed(3)})`;
+    for (let i = 0; i < mu.n; i++) {
+      const mx = x + (hash(mu.phase * 31 + i * 7) - 0.5) * 16;
+      const my = y + (hash(mu.phase * 47 + i * 11) - 0.5) * 9;
+      ctx.beginPath(); ctx.arc(mx, my - 4.4 * mu.s, 1.5, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+}
+
+// Ember Bolts in flight: small suns with somewhere to be.
+function drawBolts(ctx, S, cam) {
+  for (const b of S.bolts || []) {
+    const x = b.x - cam.x, y = b.y - cam.y;
+    const glow = ctx.createRadialGradient(x, y, 1, x, y, 15);
+    glow.addColorStop(0, 'rgba(255,214,120,0.55)');
+    glow.addColorStop(1, 'rgba(255,214,120,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath(); ctx.arc(x, y, 15, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffe9a8';
+    ctx.beginPath(); ctx.arc(x, y, 3.4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff8e2';
+    ctx.beginPath(); ctx.arc(x, y, 1.7, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+// The Surge, seen: a ring of the lantern's whole temper, expanding.
+function drawSurgeRing(ctx, S, cam) {
+  if (!S.surge) return;
+  const x = S.player.x - cam.x, y = S.player.y - cam.y - 4;
+  const k = Math.min(1, S.surge.t / 0.55);
+  ctx.strokeStyle = `rgba(255,214,130,${(0.75 * (1 - k)).toFixed(3)})`;
+  ctx.lineWidth = 3.5;
+  ctx.beginPath(); ctx.arc(x, y, S.surge.r, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = `rgba(255,240,200,${(0.5 * (1 - k)).toFixed(3)})`;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.arc(x, y, Math.max(1, S.surge.r - 7), 0, Math.PI * 2); ctx.stroke();
+}
+
+// The weather, worn on the world's face: rain in falling lines, fog in
+// drifting banks. (Emberfall's ash rides the ambient particle pass.)
+function drawWeather(ctx, S) {
+  if (S.weather === 'rain') {
+    ctx.strokeStyle = 'rgba(174,191,212,0.4)';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    for (let i = 0; i < 105; i++) {
+      const bx = hash(i * 3.13) * (VIEW_W + 80) - 40;
+      const by = hash(i * 7.71) * (VIEW_H + 60) - 30;
+      const x = bx + ((S.time * 34 + i * 13) % 60) - 30;
+      const y = (by + S.time * 660) % (VIEW_H + 50) - 25;
+      ctx.moveTo(x, y);
+      ctx.lineTo(x - 4.5, y + 13);
+    }
+    ctx.stroke();
+  } else if (S.weather === 'fog') {
+    ctx.fillStyle = 'rgba(198,206,214,0.05)';
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    for (let i = 0; i < 5; i++) {
+      const bx = ((hash(i * 7.3) * 1.3 - 0.15) * VIEW_W + S.time * (7 + i * 2.4)) % (VIEW_W + 340) - 170;
+      const by = hash(i * 13.7) * VIEW_H * 0.78 + 20;
+      const r = 130 + hash(i * 29) * 100;
+      const g = ctx.createRadialGradient(bx, by, 4, bx, by, r);
+      g.addColorStop(0, 'rgba(205,213,222,0.13)');
+      g.addColorStop(1, 'rgba(205,213,222,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(bx, by, r, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+}
+
+// A land's name, a moon's warning: one slow word across the middle sky.
+function drawToast(ctx, S) {
+  const t = S.toast;
+  if (!t) return;
+  const a = t.t < 0.45 ? t.t / 0.45 : t.t > t.dur - 0.7 ? Math.max(0, (t.dur - t.t) / 0.7) : 1;
+  ctx.save();
+  ctx.globalAlpha = a;
+  ctx.textAlign = 'center';
+  try { ctx.letterSpacing = '7px'; } catch { /* older engines: no harm done */ }
+  ctx.font = 'bold 29px Georgia, serif';
+  ctx.fillStyle = 'rgba(8,8,10,0.55)';
+  ctx.fillText(t.title, VIEW_W / 2 + 2, 164 + 2);
+  ctx.fillStyle = '#f7e8bd';
+  ctx.fillText(t.title, VIEW_W / 2, 164);
+  if (t.sub) {
+    try { ctx.letterSpacing = '2px'; } catch { /* as above */ }
+    ctx.font = 'italic 14.5px Georgia, serif';
+    ctx.fillStyle = 'rgba(245,240,220,0.85)';
+    ctx.fillText(t.sub, VIEW_W / 2, 190);
+  }
+  ctx.restore();
+  ctx.textAlign = 'left';
 }
 
 // The Starlight Brooch, at work: a soft sparkle pooled at the screen's edge,
@@ -900,7 +1782,8 @@ function drawGhost(ctx, S, cam) {
   ctx.strokeStyle = ok ? '#7dd87d' : '#e05656';
   ctx.fillStyle = ok ? 'rgba(125,216,125,0.10)' : 'rgba(224,86,86,0.10)';
   ctx.lineWidth = 2;
-  const ghostR = g.kind === 'campfire' ? LIGHT.campfire : g.kind === 'torch' ? LIGHT.torch : LIGHT.shelter;
+  const ghostR = (g.kind === 'campfire' ? LIGHT.campfire : g.kind === 'torch' ? LIGHT.torch : LIGHT.shelter)
+    * (g.kind === 'shelter' ? 1 : (S.fireMul ?? 1));
   ctx.beginPath(); ctx.arc(x, y, ghostR, 0, Math.PI * 2);
   ctx.fill(); ctx.stroke();
   drawStructure(ctx, S, { kind: g.kind, x: g.x, y: g.y }, cam);
@@ -918,19 +1801,29 @@ function drawGhost(ctx, S, cam) {
 }
 
 function lightList(S) {
+  const fm = S.fireMul ?? 1; // rain shrinks every fire's reach
   const out = [{ x: S.player.x, y: S.player.y - 4, r: LIGHT.lantern * (S.charm ? 1.25 : 1), s: 0.96, warm: [255, 205, 115] }];
   const bz = S.world.pavilion.brazier; // the court's brazier, burning always
-  out.push({ x: bz.x, y: bz.y - 8, r: 122, s: 0.95, warm: [255, 170, 80] });
+  out.push({ x: bz.x, y: bz.y - 8, r: 122 * fm, s: 0.95, warm: [255, 170, 80] });
+  { // the shrine's stone lantern: a cool, steady light at every hour
+    const sl = S.world.shrine.lantern;
+    out.push({ x: sl.x, y: sl.y - 14, r: 72, s: 0.6, warm: [190, 214, 255] });
+    const cl = S.world.sallyCamp.lantern; // Sally's lantern, warm and unbothered
+    out.push({ x: cl.x, y: cl.y, r: 56, s: 0.6, warm: [255, 196, 110] });
+  }
   if (bramAbout(S)) { // Bram's dim lantern barely pushes back the dark
     const bp = bramXY(S);
     out.push({ x: bp.x + 12, y: bp.y - 2, r: 48, s: 0.5, warm: [190, 210, 255] });
   }
+  if (S.pip) out.push({ x: S.pip.x, y: S.pip.y, r: 42, s: 0.55, warm: [205, 238, 170] });
+  for (const b of S.bolts || []) out.push({ x: b.x, y: b.y, r: 46, s: 0.8, warm: [255, 220, 140] });
+  if (S.surge) out.push({ x: S.player.x, y: S.player.y - 4, r: Math.max(20, S.surge.r), s: 0.85, warm: [255, 214, 130] });
   for (const st of S.structures) {
     if (st.kind === 'campfire') {
       const fl = 1 + Math.sin(S.time * 11 + st.x) * 0.05;
-      out.push({ x: st.x, y: st.y - 6, r: LIGHT.campfire * fl, s: 1, warm: [255, 160, 60] });
+      out.push({ x: st.x, y: st.y - 6, r: LIGHT.campfire * fl * fm, s: 1, warm: [255, 160, 60] });
     } else if (st.kind === 'torch') {
-      out.push({ x: st.x, y: st.y - 16, r: LIGHT.torch, s: 0.92, warm: [255, 190, 90] });
+      out.push({ x: st.x, y: st.y - 16, r: LIGHT.torch * fm, s: 0.92, warm: [255, 190, 90] });
     } else {
       out.push({ x: st.x, y: st.y - 6, r: LIGHT.shelter, s: 0.78, warm: [255, 214, 130] });
     }
@@ -945,7 +1838,9 @@ function drawDarkness(ctx, S, cam) {
   const l = lc.getContext('2d');
   l.clearRect(0, 0, VIEW_W, VIEW_H);
   l.globalCompositeOperation = 'source-over';
-  l.fillStyle = `rgba(6,8,26,${(d * 0.94).toFixed(3)})`;
+  const blood = bloodMoon(S) && isNightTod(S.tod);
+  const darkCol = blood ? [30, 8, 12] : [6, 8, 26]; // a blood moon reddens the dark itself
+  l.fillStyle = `rgba(${darkCol[0]},${darkCol[1]},${darkCol[2]},${(d * 0.94).toFixed(3)})`;
   l.fillRect(0, 0, VIEW_W, VIEW_H);
   l.globalCompositeOperation = 'destination-out';
   for (const li of lightList(S)) {
@@ -1001,13 +1896,17 @@ function bar(ctx, x, y, w, h, frac, fill, label) {
 // light-works and the keeper, with the camera's view framed. 150x100 keeps
 // the world's 3:2 shape honest (scale 0.0625 on both axes).
 function drawMinimap(ctx, S) {
-  const MW = 150, MH = 100, MX = 14, MY = 80;
+  const MW = 150, MH = 100, MX = 14, MY = 98; // below the emberlight bar
   const sx = MW / WORLD_W, sy = MH / WORLD_H;
   rr(ctx, MX, MY, MW, MH, 8);
   ctx.fillStyle = 'rgba(8,12,9,0.58)'; ctx.fill();
   ctx.strokeStyle = 'rgba(255,255,255,0.20)'; ctx.lineWidth = 1; ctx.stroke();
   ctx.save();
   rr(ctx, MX, MY, MW, MH, 8); ctx.clip();
+  // the four lands, tinted under everything the keeper needs to find
+  ctx.globalAlpha = 0.5;
+  ctx.drawImage(getGround(S).minimap, MX, MY);
+  ctx.globalAlpha = 1;
   const pd = S.world.pond;
   ctx.fillStyle = 'rgba(84,132,178,0.85)';
   ctx.beginPath(); ctx.ellipse(MX + pd.x * sx, MY + pd.y * sy, Math.max(3, pd.rx * sx), Math.max(2, pd.ry * sy), 0, 0, Math.PI * 2); ctx.fill();
@@ -1060,6 +1959,8 @@ function drawMinimap(ctx, S) {
   if (mossAbout(S)) npcDot(S.npc.moss.x, S.npc.moss.y, '#59c96b');
   if (seraAbout(S)) npcDot(S.world.pavilion.seat.x, S.world.pavilion.seat.y, '#e56bb1');
   if (bramAbout(S)) { const bp = bramXY(S); npcDot(bp.x, bp.y, '#dfe9f5'); }
+  { const yp = yukiXY(S); npcDot(yp.x, yp.y, '#bcd8f5'); } // the shrine keeps all hours
+  if (sallyAbout(S)) { const sp = sallyXY(S); npcDot(sp.x, sp.y, '#f0a35e'); }
   const px = MX + S.player.x * sx, py = MY + S.player.y * sy;
   ctx.fillStyle = '#10131a';
   ctx.beginPath(); ctx.arc(px, py, 3.6, 0, Math.PI * 2); ctx.fill();
@@ -1079,6 +1980,7 @@ function hintFor(S) {
     return S.inShelter ? 'Safe in the shelter’s light — rest and heal' : 'The Shades fear light — stay in the glow';
   }
   if (tod >= 0.44 && tod <= 0.53) {
+    if (bloodMoon(S)) return 'The moon rises red tonight…';
     if (!S.npc.metSera && S.structures.length > 0) return 'A duchess holds court among the ruins at dusk…';
     return 'Night is coming — stay near light';
   }
@@ -1089,6 +1991,8 @@ function hintFor(S) {
   }
   if (S.npc.questMoss === 'active') return 'Moss wants 3 berries for her pot';
   if (S.npc.questSera === 'active') return 'Something roasted, warm and sweet — for the Duchess';
+  if (S.npc.questYuki === 'active') return 'Yuki of the frost shrine waits for 2 moonpetals';
+  if (S.npc.metSally && !S.npc.sallyTraded) return 'Sally in the dunes trades 3 stone for bottled dawn';
   if (tod < 0.44) {
     if (S.day === 1 && !S.npc.metMoss) return 'Someone tends a garden in the Hollow — find her';
     return S.shards === 0
@@ -1103,11 +2007,57 @@ function drawHint(ctx, S) {
   if (!hint) return;
   ctx.font = '11.5px system-ui, sans-serif';
   const w = ctx.measureText(hint).width + 18;
-  const x = VIEW_W - 14 - w;
+  const x = VIEW_W - 208 - w; // ends clear of the taller clock panel
   rr(ctx, x, 78, w, 19, 9);
   ctx.fillStyle = 'rgba(6,8,12,0.42)'; ctx.fill();
   ctx.fillStyle = 'rgba(245,240,220,0.78)';
   ctx.fillText(hint, x + 9, 91.5);
+}
+
+// The sky's temper as a pocket glyph, for the clock panel's third line.
+function drawWeatherIcon(ctx, x, y, kind, S) {
+  ctx.save();
+  ctx.translate(x, y);
+  if (kind === 'rain') {
+    ctx.fillStyle = '#aeb9c6';
+    ctx.beginPath(); ctx.arc(-2, -1.5, 4.4, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(2.6, -0.8, 3.4, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#7fb2e0'; ctx.lineWidth = 1.4; ctx.lineCap = 'round';
+    for (const ox of [-3.4, 0, 3.4]) {
+      ctx.beginPath(); ctx.moveTo(ox, 3.4); ctx.lineTo(ox - 1.2, 6.8); ctx.stroke();
+    }
+  } else if (kind === 'fog') {
+    ctx.strokeStyle = '#c3ccd4'; ctx.lineWidth = 1.8; ctx.lineCap = 'round';
+    for (const [oy, w] of [[-3.6, 6.4], [0, 8], [3.6, 5.2]]) {
+      ctx.beginPath(); ctx.moveTo(-w, oy); ctx.lineTo(w, oy); ctx.stroke();
+    }
+  } else if (kind === 'emberfall') {
+    ctx.fillStyle = '#f7a83d';
+    for (const [ox, oy, r] of [[-3.6, -2.6, 1.9], [1.8, 0.6, 2.4], [-0.8, 3.8, 1.5]]) {
+      ctx.beginPath(); ctx.arc(ox, oy + Math.sin(S.time * 2 + ox * 3) * 0.7, r, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = '#ffe9a8';
+    ctx.beginPath(); ctx.arc(1.8, 0.2, 1.1, 0, Math.PI * 2); ctx.fill();
+  } else { // clear: a small sun, or a small moon after dark
+    if (isNightTod(S.tod)) {
+      ctx.fillStyle = bloodMoon(S) ? '#e0564b' : '#cfd8ea';
+      ctx.beginPath(); ctx.arc(0, 0, 4.6, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(6,8,12,0.45)';
+      ctx.beginPath(); ctx.arc(1.8, -1.2, 3.8, 0, Math.PI * 2); ctx.fill();
+    } else {
+      ctx.fillStyle = '#f7b731';
+      ctx.beginPath(); ctx.arc(0, 0, 3.9, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#f7b731'; ctx.lineWidth = 1.3; ctx.lineCap = 'round';
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * 5.2, Math.sin(a) * 5.2);
+        ctx.lineTo(Math.cos(a) * 7, Math.sin(a) * 7);
+        ctx.stroke();
+      }
+    }
+  }
+  ctx.restore();
 }
 
 function drawHUD(ctx, S) {
@@ -1118,8 +2068,70 @@ function drawHUD(ctx, S) {
   bar(ctx, 22, 20, 216, 15, p.hp / 100, p.hp < 25 && Math.floor(S.time * 3) % 2 ? '#ff5a4e' : '#d64545', `HEALTH ${Math.ceil(p.hp)}`);
   bar(ctx, 22, 42, 216, 15, p.hunger / 100, p.hunger <= 0 && Math.floor(S.time * 3) % 2 ? '#ffd23d' : '#e8a33d', `HUNGER ${Math.ceil(p.hunger)}`);
 
+  // emberlight: the lantern's drinkable fire, in blue-gold
+  {
+    const bx = 14, by = 76, bw = 232, bh = 13;
+    rr(ctx, bx, by, bw, bh, bh / 2);
+    ctx.fillStyle = 'rgba(6,8,12,0.45)'; ctx.fill();
+    const frac = clamp01((S.ember || 0) / EMBER_MAX);
+    if (frac > 0) {
+      const grad = ctx.createLinearGradient(bx, 0, bx + bw, 0);
+      grad.addColorStop(0, '#4f9fd8');
+      grad.addColorStop(1, '#ffd23d');
+      rr(ctx, bx + 2, by + 2, Math.max(0, (bw - 4) * frac), bh - 4, (bh - 4) / 2);
+      ctx.fillStyle = grad; ctx.fill();
+    }
+    ctx.font = 'bold 8.5px system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    ctx.fillText(`EMBERLIGHT ${Math.floor(S.ember || 0)}`, bx + 7, by + bh - 3.5);
+    // the Surge's diamond: dark while it sleeps, gold when it wakes,
+    // draining like a glass while its cooldown runs out
+    const dx = 258, dy = by + bh / 2;
+    ctx.save();
+    ctx.translate(dx, dy); ctx.rotate(Math.PI / 4);
+    if (!S.surgeUnlocked) {
+      ctx.fillStyle = 'rgba(120,128,140,0.35)';
+      ctx.fillRect(-5.4, -5.4, 10.8, 10.8);
+      ctx.strokeStyle = 'rgba(200,208,220,0.4)'; ctx.lineWidth = 1; ctx.strokeRect(-5.4, -5.4, 10.8, 10.8);
+    } else if (S.surgeCd > 0) {
+      ctx.fillStyle = 'rgba(120,128,140,0.4)';
+      ctx.fillRect(-5.4, -5.4, 10.8, 10.8);
+      const left = 1 - S.surgeCd / SURGE_CD;
+      ctx.fillStyle = '#ffd23d';
+      ctx.fillRect(-5.4, 5.4 - 10.8 * left, 10.8, 10.8 * left);
+      ctx.strokeStyle = 'rgba(255,233,168,0.6)'; ctx.lineWidth = 1; ctx.strokeRect(-5.4, -5.4, 10.8, 10.8);
+    } else {
+      const pulse = 0.8 + Math.sin(S.time * 3.6) * 0.2;
+      ctx.fillStyle = `rgba(255,210,61,${pulse})`;
+      ctx.fillRect(-5.4, -5.4, 10.8, 10.8);
+      ctx.fillStyle = 'rgba(255,248,226,0.95)';
+      ctx.fillRect(-2.2, -2.2, 4.4, 4.4);
+    }
+    ctx.restore();
+    ctx.font = '7.5px system-ui, sans-serif';
+    ctx.fillStyle = 'rgba(245,240,220,0.55)';
+    ctx.textAlign = 'center';
+    ctx.fillText('SURGE', dx, by + bh + 9);
+    ctx.textAlign = 'left';
+    // Spirit Tea, while it lasts: a small cup and the seconds of swiftness
+    if (S.teaT > 0) {
+      const tx = 288, ty = by + bh / 2;
+      ctx.fillStyle = '#e8eef2';
+      ctx.beginPath();
+      ctx.moveTo(tx - 6, ty - 3); ctx.lineTo(tx + 6, ty - 3); ctx.lineTo(tx + 4.2, ty + 4); ctx.lineTo(tx - 4.2, ty + 4);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#bcd8f5';
+      ctx.fillRect(tx - 5.4, ty - 3, 10.8, 2);
+      ctx.strokeStyle = '#e8eef2'; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.arc(tx + 7.2, ty - 0.2, 2.3, -1.1, 1.1); ctx.stroke();
+      ctx.font = 'bold 10px system-ui, sans-serif';
+      ctx.fillStyle = 'rgba(220,238,255,0.9)';
+      ctx.fillText(`${Math.ceil(S.teaT)}s`, tx + 12, ty + 3.5);
+    }
+  }
+
   // day / clock
-  rr(ctx, VIEW_W - 196, 12, 182, 58, 9);
+  rr(ctx, VIEW_W - 196, 12, 182, 84, 9);
   ctx.fillStyle = 'rgba(6,8,12,0.45)'; ctx.fill();
   ctx.fillStyle = '#f5f0dc';
   ctx.font = 'bold 16px system-ui, sans-serif';
@@ -1140,12 +2152,21 @@ function drawHUD(ctx, S) {
   ctx.font = '13px system-ui, sans-serif';
   ctx.fillStyle = 'rgba(245,240,220,0.85)';
   ctx.fillText(`${clockText(S.tod)} · ${phaseName(S.tod)}`, VIEW_W - 184, 56);
-  // sun/moon disc
+  // the sky's temper and the land underfoot share the panel's third line
+  drawWeatherIcon(ctx, VIEW_W - 176, 76, S.weather, S);
+  ctx.font = '11px system-ui, sans-serif';
+  ctx.fillStyle = 'rgba(245,240,220,0.75)';
+  ctx.fillText(WEATHER_NAMES[S.weather] || 'Clear', VIEW_W - 166, 80);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = 'rgba(255,233,168,0.8)';
+  ctx.fillText(BIOME_NAMES[S.biome] || 'Emberwood', VIEW_W - 56, 80);
+  ctx.textAlign = 'left';
+  // sun/moon disc — and on the third night, the moon comes up red
   const cx = VIEW_W - 34, cy = 41, a = S.tod * Math.PI * 2 - Math.PI / 2;
   ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.arc(cx, cy, 13, 0, Math.PI * 2); ctx.stroke();
   const isDay = S.tod < 0.5;
-  ctx.fillStyle = isDay ? '#f7b731' : '#cfd8ea';
+  ctx.fillStyle = isDay ? '#f7b731' : bloodMoon(S) ? '#e0564b' : '#cfd8ea';
   ctx.beginPath(); ctx.arc(cx + Math.cos(a) * 13, cy + Math.sin(a) * 13, isDay ? 4.6 : 3.8, 0, Math.PI * 2); ctx.fill();
 
   // minimap & the keeper's hint — in play only, never over the title
@@ -1187,6 +2208,43 @@ function drawHUD(ctx, S) {
       ctx.fillStyle = '#ffe9a8';
       ctx.beginPath(); ctx.arc(x, y, 2.6, 0, Math.PI * 2); ctx.fill();
     }],
+    ['tea', S.inv.tea, (x, y) => {
+      ctx.strokeStyle = 'rgba(220,238,255,0.75)'; ctx.lineWidth = 1.2; // steam, rising politely
+      for (const ox of [-3, 2.4]) {
+        ctx.beginPath(); ctx.moveTo(x + ox, y - 6);
+        ctx.quadraticCurveTo(x + ox + 2, y - 9.4, x + ox, y - 12); ctx.stroke();
+      }
+      ctx.fillStyle = '#e8eef2'; // the cup
+      ctx.beginPath();
+      ctx.moveTo(x - 8, y - 4); ctx.lineTo(x + 8, y - 4); ctx.lineTo(x + 5.6, y + 5); ctx.lineTo(x - 5.6, y + 5);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#bcd8f5'; // the tea itself, frost-pale
+      ctx.fillRect(x - 7.2, y - 4, 14.4, 2.6);
+      ctx.strokeStyle = '#e8eef2'; ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.arc(x + 9.6, y - 0.4, 3, -1.1, 1.1); ctx.stroke();
+      ctx.fillStyle = '#c9ccd4';
+      ctx.fillRect(x - 7, y + 6.4, 14, 1.8); // the saucer
+    }],
+    ['cake', S.inv.cake, (x, y) => {
+      ctx.fillStyle = '#c97e35'; // the slice, dune-warm
+      rr(ctx, x - 9, y - 6, 18, 12, 3); ctx.fill();
+      ctx.fillStyle = '#e8a856';
+      rr(ctx, x - 9, y - 6, 18, 4.4, 3); ctx.fill();
+      ctx.fillStyle = '#a33b2e'; // the spice, biting back sweet
+      for (const [ox, oy] of [[-5, 0], [0, 2.4], [5, -0.6], [2.4, -3]]) {
+        ctx.beginPath(); ctx.arc(x + ox, y + oy, 1.2, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = '#f5e8c8';
+      ctx.beginPath(); ctx.arc(x - 4.4, y - 5.4, 1.8, 0, Math.PI * 2); ctx.fill();
+    }],
+    ['glass', S.inv.glass, (x, y) => {
+      ctx.save();
+      ctx.translate(x, y); ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = '#f7b731'; ctx.fillRect(-7, -7, 14, 14);
+      ctx.fillStyle = '#ffd98a'; ctx.fillRect(-7, -7, 7, 7);
+      ctx.fillStyle = '#fff6da'; ctx.fillRect(-2.6, -2.6, 5.2, 5.2);
+      ctx.restore();
+    }],
   ];
   // what the Hollow has given back rides along: passives, icon and name only
   if (S.charm) items.push(['charm', null, (x, y) => {
@@ -1204,6 +2262,17 @@ function drawHUD(ctx, S) {
     ctx.quadraticCurveTo(x, y, x, y - 9); ctx.fill();
     ctx.fillStyle = '#e56bb1';
     ctx.beginPath(); ctx.arc(x, y, 2.4, 0, Math.PI * 2); ctx.fill();
+  }]);
+  if (S.frostbell) items.push(['frostbell', null, (x, y) => {
+    ctx.fillStyle = '#bcd8f5'; // the bell Yuki rang: a dome, a rim, a patient clapper
+    ctx.beginPath(); ctx.arc(x, y - 1, 7.4, Math.PI, Math.PI * 2); ctx.fill();
+    ctx.fillRect(x - 7.4, y - 1.6, 14.8, 3);
+    ctx.fillStyle = '#dceeff';
+    ctx.fillRect(x - 8.4, y + 1.4, 16.8, 2.4);
+    ctx.fillStyle = '#8fb6dd';
+    ctx.beginPath(); ctx.arc(x, y - 9.6, 1.9, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#eaf4ff';
+    ctx.beginPath(); ctx.arc(x, y + 5.8, 1.7, 0, Math.PI * 2); ctx.fill();
   }]);
   const slotW = 62, totalW = slotW * items.length + 10;
   const ix = (VIEW_W - totalW) / 2, iy = VIEW_H - 66;
@@ -1230,7 +2299,7 @@ function drawHUD(ctx, S) {
   // hints
   ctx.font = '11.5px system-ui, sans-serif';
   ctx.fillStyle = 'rgba(245,240,220,0.55)';
-  ctx.fillText('WASD move · Shift sprint · E gather / talk · F eat / cook · B build · P pause · M sound', 14, VIEW_H - 12);
+  ctx.fillText('WASD move · Shift sprint · E gather / talk · F eat / cook · Q Ember Bolt · Space Surge · X dawn glass · B build · P pause · M sound', 14, VIEW_H - 12);
 
   // context prompt
   if (S.mode === 'play' && !S.buildMode) {
@@ -1239,11 +2308,13 @@ function drawHUD(ctx, S) {
       prompt = S.nearNpc.kind === 'moss' ? '[E] Talk to Moss'
         : S.nearNpc.kind === 'bram' ? '[E] Talk to Bram'
         : S.nearNpc.kind === 'sera' ? '[E] Talk to Seraphine'
+        : S.nearNpc.kind === 'yuki' ? '[E] Talk to Yuki'
+        : S.nearNpc.kind === 'sally' ? '[E] Talk to Sally'
         : '[E] Read the tablet';
     }
     else if (S.nearFire && S.inv.berries > 0) prompt = '[F] Cook a berry at the fire';
     else if (S.target) prompt = `[E] ${S.target.kind === 'tree' ? 'Chop pine' : S.target.kind === 'rock' ? 'Mine rock' : 'Pick berries'}`;
-    else if (S.inv.roast > 0 || S.inv.berries > 0 || S.inv.moonpetal > 0) prompt = '[F] Eat';
+    else if (S.inv.roast > 0 || S.inv.berries > 0 || S.inv.moonpetal > 0 || S.inv.cake > 0 || S.inv.tea > 0) prompt = '[F] Eat';
     if (prompt) {
       ctx.font = 'bold 14px system-ui, sans-serif';
       const w = ctx.measureText(prompt).width + 22;
@@ -1352,9 +2423,12 @@ function drawTitle(ctx, S) {
     'WASD / arrows — walk      Shift — sprint',
     'E — gather or talk (or click)      F — eat, or cook at a campfire',
     'B — build: 1 campfire, 2 shelter, 3 torch, click to place',
+    'Q — Ember Bolt (25 Emberlight, drunk from firelight)',
+    'X — Sunshard Glass: call the dawn early (night only)',
+    'Space — Lantern Surge (60) — an old art the Tablets teach',
     'P / Esc — pause      M — sound on/off      R — restart after the end',
   ];
-  controls.forEach((c, i) => ctx.fillText(c, VIEW_W / 2, 362 + i * 21));
+  controls.forEach((c, i) => ctx.fillText(c, VIEW_W / 2, 346 + i * 18));
 
   const pulse = 0.65 + Math.sin(S.time * 3.2) * 0.35;
   ctx.globalAlpha = pulse;

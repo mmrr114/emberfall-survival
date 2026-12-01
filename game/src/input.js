@@ -4,7 +4,7 @@
 const GAME_CODES = new Set([
   'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space',
   'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyF', 'KeyB', 'KeyP',
-  'KeyM', 'KeyR', 'ShiftLeft', 'ShiftRight', 'Escape', 'Enter',
+  'KeyM', 'KeyR', 'KeyQ', 'KeyX', 'ShiftLeft', 'ShiftRight', 'Escape', 'Enter',
   'Digit1', 'Digit2', 'Digit3',
 ]);
 

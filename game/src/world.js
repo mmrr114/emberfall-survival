@@ -1,9 +1,70 @@
 // Procedural generation of the Hollow: one seeded field of pines, rocks, berry
 // bushes, a pond, grass and flowers. Pure data — rendering lives in render.js.
 import { WORLD_W, WORLD_H } from './config.js';
-import { RNG } from './random.js';
+import { RNG, hashSeed } from './random.js';
 
 export const dist = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
+
+// ---- the four lands --------------------------------------------------------
+// Two value-noise fields (temperature, moisture) drift over the world, and
+// three seeded "anchors" pull the fields toward Frostmere, the Ashen Dunes
+// and Mirefen so every Hollow grows all four lands. The spawn clearing is
+// biased hard toward Emberwood: the keeper always wakes in the old forest.
+function latHash(ix, iy, seed) {
+  let h = (seed | 0) ^ Math.imul(ix | 0, 374761393) ^ Math.imul(iy | 0, 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+function vnoise(x, y, seed) {
+  const ix = Math.floor(x), iy = Math.floor(y);
+  const fx = x - ix, fy = y - iy;
+  const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+  const a = latHash(ix, iy, seed), b = latHash(ix + 1, iy, seed);
+  const c = latHash(ix, iy + 1, seed), d = latHash(ix + 1, iy + 1, seed);
+  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+}
+function fbm(x, y, seed) {
+  return 0.62 * vnoise(x, y, seed) + 0.38 * vnoise(x * 2.13 + 5.2, y * 2.13 + 1.3, seed ^ 0x85ebca6b);
+}
+const sstep = (e0, e1, v) => {
+  const t = Math.max(0, Math.min(1, (v - e0) / (e1 - e0)));
+  return t * t * (3 - 2 * t);
+};
+
+// Soft membership of a point in each land; the weights sum to 1 and their
+// argmax is the land's name. Borders wobble because the fields do.
+export function biomeWeights(world, x, y) {
+  const cx = WORLD_W / 2, cy = WORLD_H / 2;
+  let t = fbm(x * 0.0014, y * 0.0014, world.seedT);
+  let m = fbm(x * 0.0017 + 11.7, y * 0.0017 + 5.1, world.seedM);
+  if (world.anchors) {
+    for (const a of world.anchors) {
+      const d = dist(x, y, a.x, a.y);
+      const w = Math.exp(-(d * d) / (2 * 330 * 330));
+      t += (a.t - t) * w;
+      m += (a.m - m) * w;
+    }
+  }
+  const dSpawn = dist(x, y, cx, cy);
+  const bias = Math.max(0, Math.min(1, (430 - dSpawn) / 300));
+  t += (0.5 - t) * bias;
+  m += (0.45 - m) * bias;
+  const frost = 1 - sstep(0.30, 0.46, t);
+  const dune = sstep(0.55, 0.68, t) * (1 - sstep(0.34, 0.48, m));
+  const mire = (1 - frost) * sstep(0.57, 0.71, m);
+  const ember = Math.max(0, 1 - frost - dune - mire);
+  const sum = frost + dune + mire + ember || 1;
+  return { emberwood: ember / sum, frostmere: frost / sum, dunes: dune / sum, mirefen: mire / sum };
+}
+
+export function biomeAt(world, x, y) {
+  const w = biomeWeights(world, x, y);
+  let best = 'emberwood', bv = w.emberwood;
+  if (w.frostmere > bv) { best = 'frostmere'; bv = w.frostmere; }
+  if (w.dunes > bv) { best = 'dunes'; bv = w.dunes; }
+  if (w.mirefen > bv) { best = 'mirefen'; }
+  return best;
+}
 
 export function inPond(world, x, y, pad = 0) {
   const p = world.pond;
@@ -20,6 +81,10 @@ export function generateWorld(seed) {
     trees: [], rocks: [], bushes: [], grass: [], flowers: [],
     beacon: null, shards: [],
     mossHome: null, pavilion: null, moonpetals: [], tablets: [],
+    shrine: null, sallyCamp: null,
+    seedT: hashSeed(String(seed) + ':temp'), seedM: hashSeed(String(seed) + ':moist'),
+    anchors: null, icePond: null, mirePools: [], mushrooms: [],
+    deadTrees: [], succulents: [], bones: [],
   };
   const cx = WORLD_W / 2, cy = WORLD_H / 2;
 
@@ -195,6 +260,146 @@ export function generateWorld(seed) {
     ], 30);
     tabletSpots.push(s);
     world.tablets.push({ x: s.x, y: s.y, r: 14, id: i });
+  }
+
+  // ---- the four lands take their places -----------------------------------
+  // Anchors are chosen only now, after every older feature has had its pick
+  // of the seeded stream, so the Hollow's layout is unchanged by them.
+  const anchorDefs = [
+    { t: 0.16, m: 0.45 }, // Frostmere: cold, middling wet
+    { t: 0.84, m: 0.16 }, // Ashen Dunes: hot and dry
+    { t: 0.48, m: 0.88 }, // Mirefen: warm and drowned
+  ];
+  world.anchors = [];
+  {
+    const baseA = rng.range(0, Math.PI * 2);
+    for (let i = 0; i < 3; i++) {
+      const a = baseA + (i * Math.PI * 2) / 3 + rng.range(-0.4, 0.4);
+      const d = rng.range(640, 900);
+      world.anchors.push({
+        x: Math.max(170, Math.min(WORLD_W - 170, cx + Math.cos(a) * d)),
+        y: Math.max(170, Math.min(WORLD_H - 170, cy + Math.sin(a) * d)),
+        ...anchorDefs[i],
+      });
+    }
+  }
+  // Every growing and standing thing learns which land it belongs to.
+  for (const list of [world.trees, world.rocks, world.bushes, world.grass, world.flowers]) {
+    for (const e of list) e.biome = biomeAt(world, e.x, e.y);
+  }
+
+  // Dressing sampled inside one land, at a ring's distance from its anchor.
+  const inBiome = (biome, ax, ay, ring, avoid = [], pad = 24) => {
+    for (let t = 0; t < 42; t++) {
+      const a = rng.range(0, Math.PI * 2), d = rng.range(ring[0], ring[1]);
+      const x = ax + Math.cos(a) * d, y = ay + Math.sin(a) * d;
+      if (x < 60 || x > WORLD_W - 60 || y < 60 || y > WORLD_H - 60) continue;
+      if (inPond(world, x, y, pad)) continue;
+      if (biomeAt(world, x, y) !== biome) continue;
+      if (avoid.some(([vx, vy, vr]) => dist(x, y, vx, vy) < vr)) continue;
+      return { x, y };
+    }
+    return null;
+  };
+  const [frostA, duneA, mireA] = world.anchors;
+  const landmarks = [
+    [world.beacon.x, world.beacon.y, 90], [mh.x, mh.y, 110], [pv.x, pv.y, 130],
+    ...world.tablets.map((t) => [t.x, t.y, 70]),
+    ...world.shards.map((s) => [s.x, s.y, 70]),
+  ];
+
+  // Frostmere's frozen pond: a sheet of old ice the keeper can walk across.
+  {
+    const spot = inBiome('frostmere', frostA.x, frostA.y, [0, 210], landmarks, 60);
+    if (spot) {
+      world.icePond = { x: spot.x, y: spot.y, rx: rng.range(118, 158), ry: rng.range(78, 102) };
+      const inIce = (e) => {
+        const dx = (e.x - spot.x) / (world.icePond.rx + 26);
+        const dy = (e.y - spot.y) / (world.icePond.ry + 26);
+        return dx * dx + dy * dy < 1;
+      };
+      world.trees = world.trees.filter((e) => !inIce(e));
+      world.rocks = world.rocks.filter((e) => !inIce(e));
+      world.bushes = world.bushes.filter((e) => !inIce(e));
+    }
+  }
+  // Mirefen's shallow pools: dark water that never quite dries.
+  for (let i = 0; i < 4; i++) {
+    const spot = inBiome('mirefen', mireA.x, mireA.y, [0, 330], [], 10);
+    if (spot) world.mirePools.push({ x: spot.x, y: spot.y, rx: rng.range(48, 88), ry: rng.range(24, 42) });
+  }
+  // Glowing mushrooms crowd the fen's wet edges.
+  for (let i = 0; i < 22; i++) {
+    const spot = inBiome('mirefen', mireA.x, mireA.y, [0, 460]);
+    if (spot) world.mushrooms.push({ x: spot.x, y: spot.y, n: rng.int(3, 5), phase: rng.range(0, Math.PI * 2), s: rng.range(0.8, 1.25) });
+  }
+  // The dunes keep their dead and their strange green fires.
+  for (let i = 0; i < 11; i++) {
+    const spot = inBiome('dunes', duneA.x, duneA.y, [0, 430]);
+    if (spot) world.deadTrees.push({ x: spot.x, y: spot.y, h: rng.range(30, 48), lean: rng.range(-0.24, 0.24), phase: rng.range(0, Math.PI * 2) });
+  }
+  for (let i = 0; i < 13; i++) {
+    const spot = inBiome('dunes', duneA.x, duneA.y, [0, 430]);
+    if (spot) world.succulents.push({ x: spot.x, y: spot.y, s: rng.range(0.8, 1.3), phase: rng.range(0, Math.PI * 2) });
+  }
+  for (let i = 0; i < 8; i++) {
+    const spot = inBiome('dunes', duneA.x, duneA.y, [0, 430]);
+    if (spot) world.bones.push({ x: spot.x, y: spot.y, rot: rng.range(0, Math.PI * 2), s: rng.range(0.8, 1.3) });
+  }
+
+  // ---- two more households, raised only now that the lands have settled --
+  // Everything above has had its pick of the seeded stream, so the Hollow's
+  // older layout stands exactly as it always did; these last places are
+  // chosen inside their own lands, clear of the landmarks and the ice.
+  const iceAvoid = world.icePond ? [[world.icePond.x, world.icePond.y, world.icePond.rx + 30]] : [];
+
+  // Yuki's frost shrine: a small gate, a stone lantern, an offering box —
+  // and one candle kept burning for every keeper.
+  {
+    const spot = inBiome('frostmere', frostA.x, frostA.y, [40, 300],
+      [...landmarks, ...iceAvoid], 50)
+      || { x: frostA.x, y: frostA.y };
+    world.shrine = {
+      x: spot.x, y: spot.y,
+      gate: { x: spot.x - 6, y: spot.y - 32 },
+      lantern: { x: spot.x - 34, y: spot.y + 4, r: 8 },
+      box: { x: spot.x + 2, y: spot.y - 10 },
+      stand: { x: spot.x + 26, y: spot.y + 16 },
+    };
+    clearAround(spot.x, spot.y, 58);
+  }
+
+  // Sally's scavenger camp: a patched tent, her crates, a lantern on a pole
+  // and the wheel of a wagon the dunes are still digesting.
+  {
+    const spot = inBiome('dunes', duneA.x, duneA.y, [40, 330],
+      [...landmarks, [world.shrine.x, world.shrine.y, 160]], 40)
+      || { x: duneA.x, y: duneA.y };
+    world.sallyCamp = {
+      x: spot.x, y: spot.y,
+      tent: { x: spot.x - 12, y: spot.y - 18 },
+      crates: [
+        { x: spot.x + 32, y: spot.y + 12, s: 1 },
+        { x: spot.x + 45, y: spot.y + 19, s: 0.78 },
+      ],
+      lantern: { x: spot.x + 18, y: spot.y - 16, r: 6 },
+      wheel: { x: spot.x - 42, y: spot.y + 20, rot: 0.5 },
+      stand: { x: spot.x + 4, y: spot.y + 18 },
+    };
+    clearAround(spot.x, spot.y, 62);
+  }
+
+  // Two more Keeper's Tablets, one in the frost and one in the sand, so the
+  // whole of the lore must be walked for, corner to corner.
+  {
+    const t4 = inBiome('frostmere', frostA.x, frostA.y, [80, 430],
+      [...landmarks, ...iceAvoid, [world.shrine.x, world.shrine.y, 110],
+       ...world.tablets.map((t) => [t.x, t.y, 200])], 30);
+    if (t4) world.tablets.push({ x: t4.x, y: t4.y, r: 14, id: 3 });
+    const t5 = inBiome('dunes', duneA.x, duneA.y, [80, 430],
+      [...landmarks, [world.sallyCamp.x, world.sallyCamp.y, 110],
+       ...world.tablets.map((t) => [t.x, t.y, 200])], 30);
+    if (t5) world.tablets.push({ x: t5.x, y: t5.y, r: 14, id: 4 });
   }
   return world;
 }

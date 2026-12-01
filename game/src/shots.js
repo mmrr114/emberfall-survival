@@ -38,23 +38,33 @@ export function stagePlay(S) {
   // One shard already won on day 1; the other two still burn on the minimap.
   S.shards = 1;
   if (S.world.shards.length > 0) S.world.shards[0].taken = true;
-  // …while the keeper has walked out to Moss's clearing, where the Hollow's
-  // herbalist is making her offer. Her first conversation stands open on
-  // the quest line.
-  const home = S.world.mossHome;
-  const m = S.npc.moss;
-  m.x = home.x - 2; m.y = home.y + 12;
-  m.tx = m.x; m.ty = m.y; m.wait = 5; m.dir = 1; m.moving = false;
-  S.player.x = home.x + 36;
-  S.player.y = home.y + 18;
-  S.player.dir = -1; // facing her
+  // …while the keeper has walked north into Frostmere, to the little shrine
+  // where Yuki keeps her candles. Pip — recruited from Bram on the first
+  // night — hovers at the keeper's shoulder, and a Frost Hare watches from
+  // the snow. Yuki's first conversation stands open on the quest line.
+  const shrine = S.world.shrine;
+  S.player.x = shrine.stand.x - 36;
+  S.player.y = shrine.stand.y + 6;
+  S.player.dir = 1; // facing her
+  S.biome = 'frostmere';
+  S.biomeSeen.frostmere = true;
   S.target = null;
-  S.nearNpc = { kind: 'moss' };
+  S.nearNpc = { kind: 'yuki' };
+  S.pip = {
+    x: S.player.x - 23, y: S.player.y - 31, vx: 0, vy: 0, mode: 'follow',
+    tx: S.player.x - 23, ty: S.player.y - 31, wait: 5, hover: 0, sparkle: 0,
+    phase: 1.2,
+  };
+  S.stagedCritters = [{
+    kind: 'hare',
+    x: shrine.x - 118, y: shrine.y + 58, tx: shrine.x - 118, ty: shrine.y + 58,
+    wait: 2, dir: 1, walk: 0, moving: false, phase: 0.7,
+  }];
   S.dialogue = {
-    name: 'MOSS', color: '#7dd87d', idx: 1, onDone: null,
+    name: 'YUKI', color: '#bcd8f5', idx: 1, onDone: null,
     lines: [
-      'Oh! A living keeper. I’m Moss — I gather what the Hollow still gives.',
-      'Bring me 3 berries for my pot, and I’ll share the old charm of this place.',
+      'The shrine keeps one candle for every keeper. Yours still burns.',
+      'Moonpetals remember the night kindly. Bring me 2, and I will ring the frost for you.',
     ],
   };
 }
